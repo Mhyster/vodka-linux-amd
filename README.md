@@ -1,4 +1,10 @@
-# VODKA
+# VODKA (Linux + AMD Radeon Edition)
+
+> **Linux + AMD Radeon (RDNA 2/3/4 · Mesa RADV · GE-Proton) Fork** — Synced with upstream **[skuza-oss/vodka](https://github.com/skuza-oss/vodka) v0.5.5**. Includes a native Linux GTK3/WebKit2GTK launcher, FSR 4.1.1 + FSR 2× Frame Gen, RDNA 4 / RX 9070 XT tuning, and the RADV open-mouth / facial animation fix (`0aa7934094794dbf` + `LARP_COHERENT_VIEWS=1` + partial-wave FP16 `half_sum`).
+>
+> **See [`README-LINUX-AMD.md`](README-LINUX-AMD.md)** for Linux + AMD installation and quick-start instructions.
+
+---
 
 **[💬 Join VODKA on Fluxer](https://fluxer.gg/KWtkSeP9)** · **[☕ Support on Ko-fi](https://ko-fi.com/skuza)**
 
