@@ -75,8 +75,28 @@ pub(crate) fn dir() -> Option<&'static PathBuf> {
 /// the process, which the host takes no other run's pipelines with
 /// (`crate::pix`), and under vkd3d-proton one for each host the blobs are
 /// made for ([`vkd3d_host`]).
+/// Whether compiled pipelines are kept on disk and loaded from there
+/// (`LARP_PIPELINE_BLOBS=0` turns that off for debugging RADV blob cache issues).
+fn blobs_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("LARP_PIPELINE_BLOBS")
+            .ok()
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"));
+        if !on {
+            tracing::info!("pipeline blobs: off (LARP_PIPELINE_BLOBS=0), every pipeline is made anew");
+        }
+        on
+    })
+}
+
 fn entries() -> Option<&'static Path> {
     static ENTRIES: OnceLock<PathBuf> = OnceLock::new();
+    if !blobs_on() {
+        return None;
+    }
     let dir = DIR.get()?;
     Some(
         ENTRIES
@@ -190,7 +210,7 @@ const APP_CACHE: &str = "pipeline_library_app_cache";
 /// vkd3d-proton reads `VKD3D_CONFIG` once, when the first
 /// device is made, from this process's environment.
 pub(crate) fn prepare_host() {
-    if DIR.get().is_none() || !crate::host::on_wine() {
+    if DIR.get().is_none() || !blobs_on() || !crate::host::on_wine() {
         return;
     }
     let config = std::env::var("VKD3D_CONFIG").unwrap_or_default();
@@ -229,6 +249,86 @@ pub(crate) fn label(text: String) {
 /// The pipeline this thread is making ([`label`]).
 fn label_now() -> String {
     LABEL.with(|l| l.borrow().clone())
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct SehFault {
+    code: u32,
+    access_kind: u32,
+    address: u64,
+    access_address: u64,
+}
+
+unsafe extern "C" {
+    fn larp_seh_call(
+        f: unsafe extern "C" fn(*mut std::ffi::c_void),
+        ctx: *mut std::ffi::c_void,
+        fault: *mut SehFault,
+    ) -> i32;
+}
+
+/// Whether `Create*PipelineState` calls are wrapped in an MSVC SEH guard
+/// (`LARP_COMPILER_GUARD`: `1`/`on` enables, `0`/`off` disables; default on AMD).
+fn compiler_guard_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = match std::env::var("LARP_COMPILER_GUARD").ok().as_deref().map(str::trim) {
+            Some(v) if v.eq_ignore_ascii_case("1") || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true") => {
+                true
+            }
+            Some(v)
+                if v.eq_ignore_ascii_case("0") || v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("false") =>
+            {
+                false
+            }
+            _ => crate::host::host().is_some_and(|h| h.is_amd()),
+        };
+        if on {
+            tracing::info!("pipelines: SEH guard around host Create*PipelineState active (LARP_COMPILER_GUARD)");
+        }
+        on
+    })
+}
+
+fn invoke_create<F>(name: &str, kind: &str, mode: &str, create: F) -> windows::core::Result<ID3D12PipelineState>
+where
+    F: FnOnce() -> windows::core::Result<ID3D12PipelineState>,
+{
+    if !compiler_guard_enabled() {
+        return create();
+    }
+    struct Ctx<F> {
+        func: Option<F>,
+        result: Option<windows::core::Result<ID3D12PipelineState>>,
+    }
+    unsafe extern "C" fn trampoline<F>(raw: *mut std::ffi::c_void)
+    where
+        F: FnOnce() -> windows::core::Result<ID3D12PipelineState>,
+    {
+        // SAFETY: `raw` points to a live `Ctx<F>` on `invoke_create`'s stack.
+        let ctx = unsafe { &mut *raw.cast::<Ctx<F>>() };
+        if let Some(func) = ctx.func.take() {
+            ctx.result = Some(func());
+        }
+    }
+    let mut ctx = Ctx { func: Some(create), result: None };
+    let mut fault = SehFault::default();
+    // SAFETY: `trampoline::<F>` runs synchronously inside `larp_seh_call`'s `__try` block.
+    let ok = unsafe { larp_seh_call(trampoline::<F>, (&raw mut ctx).cast(), &raw mut fault) };
+    if ok != 0 {
+        return ctx.result.unwrap_or_else(|| Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)));
+    }
+    tracing::error!(
+        mode,
+        kind,
+        blob = name,
+        shaders = %label_now(),
+        exception = %format_args!("{:#010x}", fault.code),
+        address = %format_args!("{:#x}", fault.address),
+        "pipelines: driver shader compiler fault caught by SEH guard; skipping pipeline"
+    );
+    Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL))
 }
 
 /// A creation of this thread, listed in [`CALLS`] until dropped.
@@ -613,6 +713,7 @@ pub(crate) fn pipeline(
     if kind != "compute" && pass_over_if_on_disk(name) {
         return Err(windows::core::Error::from(windows::Win32::Foundation::E_ABORT));
     }
+    let kind_name = kind;
     let kind = KINDS.iter().position(|&k| k == kind).unwrap_or(KINDS.len() - 1);
     let began = Instant::now();
     let (found, replace) = match read(name) {
@@ -620,7 +721,7 @@ pub(crate) fn pipeline(
             let created = Instant::now();
             let made = {
                 let _call = call("load", name);
-                create(Some(&blob))
+                invoke_create(name, kind_name, "load", || create(Some(&blob)))
             };
             match made {
                 Ok(pso) => {
@@ -672,7 +773,7 @@ pub(crate) fn pipeline(
     let created = Instant::now();
     let pso = {
         let _call = call("make", name);
-        create(None)?
+        invoke_create(name, kind_name, "make", || create(None))?
     };
     COUNTS.without[kind].add(created.elapsed());
     MADE.fetch_add(1, Relaxed);
@@ -683,7 +784,7 @@ pub(crate) fn pipeline(
             began.elapsed().as_secs_f64() * 1e3
         )
     });
-    if DIR.get().is_none() {
+    if DIR.get().is_none() || !blobs_on() {
         return Ok(pso);
     }
     let asked = Instant::now();

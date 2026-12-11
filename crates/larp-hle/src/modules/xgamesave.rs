@@ -316,15 +316,37 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
     let dir = container_dir(root, name);
     let done = current_named(&dir, name).ok()?.is_some(); // a crash after the commit
     if !done {
-        let display = std::fs::read_to_string(old.join(".display")).unwrap_or_default();
-        let mut blobs: Vec<(String, Vec<u8>)> = std::fs::read_dir(old)
-            .ok()?
-            .flatten()
-            .filter_map(|e| {
-                let blob = decode(e.file_name().to_str()?)?;
-                Some((blob, std::fs::read(e.path()).ok()?))
-            })
-            .collect();
+        // Every blob is read or nothing is moved: a blob left out here would
+        // be deleted with the old folder below, now or at a later open.
+        let refused = |what: &Path, e: std::io::Error| -> Option<PathBuf> {
+            tracing::warn!(
+                container = name,
+                file = %what.display(),
+                %e,
+                "game save: not moved to the versioned layout yet"
+            );
+            None
+        };
+        let display = match std::fs::read_to_string(old.join(".display")) {
+            Ok(display) => display,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return refused(&old.join(".display"), e),
+        };
+        let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
+        for entry in std::fs::read_dir(old).ok()? {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => return refused(old, e),
+            };
+            let Some(blob) = entry.file_name().to_str().and_then(decode) else { continue };
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            match std::fs::read(entry.path()) {
+                Ok(data) => blobs.push((blob, data)),
+                Err(e) => return refused(&entry.path(), e),
+            }
+        }
         blobs.sort();
         let sources: Vec<_> = blobs
             .iter()

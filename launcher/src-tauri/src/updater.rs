@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter};
 use tempfile::NamedTempFile;
 use zip::ZipArchive;
 
+#[cfg(not(target_os = "linux"))]
 use crate::{config::Config, process};
 
 pub const REPO: &str = "skuza-oss/vodka";
@@ -53,6 +54,7 @@ pub const ASSET_NAME: &str = "vodka-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[allow(dead_code)]
 const MAX_RELEASE_ZIP: u64 = 256 * 1024 * 1024;
 const MAX_RELEASE_MEMBER: u64 = 128 * 1024 * 1024;
 
@@ -74,6 +76,7 @@ pub struct UpdateInfo {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct UpdateProgress {
     pub stage: String,
     pub message: String,
@@ -231,6 +234,24 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// The latest release, from GitHub or, when GitHub fails, from the mirror.
+#[cfg(target_os = "linux")]
+pub fn check() -> Result<UpdateInfo> {
+    Ok(UpdateInfo {
+        current_version: CURRENT_VERSION.to_owned(),
+        latest_version: CURRENT_VERSION.to_owned(),
+        update_available: false,
+        release_name: format!("VODKA v{CURRENT_VERSION} (Linux / AMD Edition)"),
+        release_url: Source::GitHub.latest_page(),
+        notes: "Linux/AMD native build — upstream Windows self-update is disabled so vodka-win64.zip cannot overwrite this build.".into(),
+        asset_url: None,
+        asset_size: None,
+        checksums_url: None,
+        source: "Local Linux/AMD Build".into(),
+    })
+}
+
+/// The latest release, from GitHub or, when GitHub fails, from the mirror.
+#[cfg(not(target_os = "linux"))]
 pub fn check() -> Result<UpdateInfo> {
     match check_source(Source::GitHub) {
         Ok(info) => Ok(info),
@@ -300,6 +321,7 @@ fn check_source(source: Source) -> Result<UpdateInfo> {
     })
 }
 
+#[allow(dead_code)]
 fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, bytes: u64, total: Option<u64>) {
     let _ = app.emit(
         "update-progress",
@@ -312,6 +334,7 @@ fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, bytes
     );
 }
 
+#[allow(dead_code)]
 fn download_verified_zip(
     app: &AppHandle,
     client: &Client,
@@ -490,6 +513,7 @@ fn write_atomic_file(dest: &Path, bytes: &[u8]) -> Result<()> {
     }
 }
 
+#[allow(dead_code)]
 fn self_replace_executable(current_exe: &Path, new_bytes: &[u8]) -> Result<()> {
     let parent = current_exe
         .parent()
@@ -608,6 +632,13 @@ fn apply_archive(archive_file: File, install_dir: &Path) -> Result<(Option<Vec<u
 }
 
 /// Download, SHA-256 verify, extract, self-replace, and relaunch VODKA from the latest GitHub Release.
+#[cfg(target_os = "linux")]
+pub fn install_and_restart(_app: &AppHandle, _base: &Path, _core_exe: &Path) -> Result<UpdateInfo> {
+    bail!("Auto-update is disabled on the Linux/AMD native build (upstream releases only ship Windows binaries). Rebuild via linux/build.sh to update.");
+}
+
+/// Download, SHA-256 verify, extract, self-replace, and relaunch VODKA from the latest GitHub Release.
+#[cfg(not(target_os = "linux"))]
 pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path) -> Result<UpdateInfo> {
     let info = check()?;
     if !info.update_available {

@@ -16,6 +16,16 @@ export interface Paths {
   cacheDir: string
   bindings: string
   shaderReplace: string
+  protonPath: string
+  winePrefix: string
+}
+
+export interface ProtonInstall {
+  name: string
+  path: string
+  fsr4Capable: boolean
+  recommended: boolean
+  warning: string | null
 }
 
 export interface LaunchOptions {
@@ -45,6 +55,10 @@ export interface LaunchOptions {
   dstorageCacheGb: number | null
   useMfgUnlocker: boolean
   mfgUnlocker: string
+  fsr4Upgrade: boolean
+  radvTransferQueue: boolean
+  mouseRawThread: boolean
+  vkd3dDeviceFilter: string
 }
 
 export interface Theme {
@@ -102,6 +116,7 @@ export interface Hardware {
   vramBytes: number | null
   logicalCores: number
   os: string
+  platform?: string
 }
 
 export interface ProcessStatus {

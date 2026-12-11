@@ -94,6 +94,24 @@ fn dxc() -> PathBuf {
             return newest;
         }
     }
+    #[cfg(unix)]
+    {
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            let share = PathBuf::from(home).join(".local").join("share");
+            let mut found: Vec<PathBuf> = std::fs::read_dir(&share)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("dxc")))
+                .map(|dir| dir.path().join("bin").join("dxc"))
+                .filter(|exe| exe.is_file())
+                .collect();
+            found.sort();
+            if let Some(newest) = found.pop() {
+                return newest;
+            }
+        }
+    }
     "dxc".into()
 }
 
@@ -130,7 +148,7 @@ fn replacements() {
     std::fs::create_dir_all(&out).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
     let mut include = None;
     newest_include(&shaders, &mut include);
-    let mut compiler: Option<PathBuf> = None;
+    let mut to_compile: Vec<(PathBuf, PathBuf, &'static str)> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
     for path in &files {
         let (Some(name), Some(kind)) =
@@ -159,9 +177,25 @@ fn replacements() {
         if modified(&to).is_some_and(|made| Some(made) >= from && Some(made) >= include) {
             continue;
         }
-        if let Err(e) = compile(compiler.get_or_insert_with(dxc), path, &to, profile) {
-            failed.push(e);
-        }
+        to_compile.push((path.clone(), to, profile));
+    }
+    if !to_compile.is_empty() {
+        let compiler = dxc();
+        let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(to_compile.len());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let errors = std::sync::Mutex::new(Vec::<String>::new());
+        std::thread::scope(|s| {
+            for _ in 0..workers {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((from, to, prof)) = to_compile.get(i) else { break };
+                    if let Err(e) = compile(&compiler, from, to, prof) {
+                        errors.lock().unwrap().push(e);
+                    }
+                });
+            }
+        });
+        failed.extend(errors.into_inner().unwrap());
     }
     assert!(failed.is_empty(), "replacement shaders:\n{}", failed.join("\n"));
 }

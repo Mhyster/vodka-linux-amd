@@ -87,6 +87,7 @@ mod fillclose;
 mod formatviews;
 mod halves;
 mod host;
+pub use host::on_wine;
 mod indirect;
 pub mod list;
 #[cfg(feature = "diagnostics")]

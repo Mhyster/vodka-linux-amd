@@ -1852,6 +1852,21 @@ fn sync_driver_compiler_priority(bulk: bool) {
     }
 }
 
+/// The pipeline workers' stack size, if not the default (2 MiB).
+/// Under Wine/Proton, vkd3d-proton's DXIL-to-SPIR-V compiler recurses past
+/// 2 MiB on complex title shaders; 64 MiB reserved address space prevents
+/// `STATUS_STACK_OVERFLOW` (`0xC00000FD`). Override with `LARP_WORKER_STACK_MB`.
+fn worker_stack() -> Option<usize> {
+    let mb = std::env::var("LARP_WORKER_STACK_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok());
+    match mb {
+        Some(0) => None,
+        Some(mb) => Some(mb.min(1024) << 20),
+        None => crate::host::on_wine().then_some(64 << 20),
+    }
+}
+
 /// Starts the workers ([`worker_count`]) on first use.
 fn workers() -> bool {
     static RUNNING: OnceLock<bool> = OnceLock::new();
@@ -1859,8 +1874,11 @@ fn workers() -> bool {
         let mut running = false;
         let (steady, while_held) = worker_count();
         for i in 0..while_held {
-            let spawned = std::thread::Builder::new()
-                .name(format!("larp-pipelines-{i}"))
+            let mut builder = std::thread::Builder::new().name(format!("larp-pipelines-{i}"));
+            if let Some(stack) = worker_stack() {
+                builder = builder.stack_size(stack);
+            }
+            let spawned = builder
                 .spawn(move || {
                     disable_worker_power_throttling();
                     // Its blobs wait for room in the writers' queue; a

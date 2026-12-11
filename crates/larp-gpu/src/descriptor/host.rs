@@ -264,7 +264,15 @@ pub(crate) fn probe_view_limit() {
             };
             made.is_ok()
         };
-        let views = if fits(UNCAPPED_VIEWS) {
+        // Every host defaults to [`PORTABLE_VIEWS`] (1,000,000): all compiled
+        // replacement shaders (`shaders/replace`) embed this heap's layout
+        // (TITLE_LIMIT = 606,782, HEAP_VIEW_SLOT = 606,783, NULL_SLOT = 999,999).
+        // With [`UNCAPPED_VIEWS`] on AMD Tier 3 hardware those slots collide with
+        // live title descriptors, causing black lighting/RT shadows.
+        // `LARP_VIEW_HEAP=uncapped` explicitly opts into the 2M heap.
+        let uncapped = std::env::var("LARP_VIEW_HEAP")
+            .is_ok_and(|v| v.trim().eq_ignore_ascii_case("uncapped"));
+        let views = if uncapped && fits(UNCAPPED_VIEWS) {
             UNCAPPED_VIEWS
         } else {
             PORTABLE_VIEWS
@@ -2625,7 +2633,9 @@ fn buffer_view_ok(
             .and_then(|end| end.checked_mul(element))
             .is_some_and(|end| end <= width)
         && (raw || stride > 0 || {
-            let required = if uav {
+            // VKD3D-Proton derives the typed UAV bit from storage images, while
+            // buffer UAVs use storage texel buffers (e.g. R32G32B32_FLOAT on RADV).
+            let required = if uav && !crate::host::on_wine() {
                 D3D12_FORMAT_SUPPORT1_BUFFER | D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW
             } else {
                 D3D12_FORMAT_SUPPORT1_BUFFER

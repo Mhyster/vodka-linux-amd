@@ -99,11 +99,14 @@ pub fn sources() -> &'static [&'static str] {
 /// ([`emit::with_postfx_strips`]).
 pub const SWITCHES: &[&str] = &[
     "LARP_CLASSIFIER_UINT",
+    "LARP_COHERENT_VIEWS",
     "LARP_F16_NATIVE",
     "LARP_INTERP_HIGH_HALF",
     "LARP_LOOP_REPORT",
     "LARP_MESH_EDGE_FLAGS",
     "LARP_MESH_EXACT",
+    "LARP_NATIVE_WAVE32",
+    "LARP_NATIVE_WAVE32_VGPRS",
     "LARP_SHADER_LOOP_LIMIT",
     "LARP_SHADER_OPT",
 ];

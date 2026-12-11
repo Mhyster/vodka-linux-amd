@@ -1655,9 +1655,27 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
 }
 
 
-/// Whether `vk` is held in `keys`. The poll reports Shift, Ctrl and Alt by
-/// side only (`0xA0`..=`0xA5`, as devices do), so their generic keys
-/// (`0x10`..=`0x12`, the names Shift, Ctrl and Alt) are either side's.
+/// Printed letters at each US letter key position for on-screen key-cap prompts
+/// (e.g. AZERTY shows Z Q S D instead of W A S D).
+pub fn printed_letters() -> [u8; 26] {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, MAPVK_VSC_TO_VK, MapVirtualKeyExW,
+    };
+    // SAFETY: plain queries of the calling thread's layout; no pointers.
+    let layout = unsafe { GetKeyboardLayout(0) };
+    std::array::from_fn(|i| {
+        larp_core::pad::letter_in_layout(b'A' + i as u8, |scan| unsafe {
+            MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, layout)
+        })
+    })
+}
+
+/// Whether `vk` is held in `keys`. A key at one of `LETTER_POSITIONS`'s
+/// physical letter places is matched by its positional US letter only
+/// (fixing AZERTY where physical A/Q would otherwise double-trigger MoveLeft
+/// and Cover, larp-amd #741). Keys with `scan_code == 0` or outside the
+/// positional letter table fall back to virtual key matching, with Shift, Ctrl
+/// and Alt matching either side.
 fn key_held(keys: &[KeyState], vk: u8) -> bool {
     let sides = match vk {
         0x10 => [0xA0, 0xA1],
@@ -1665,7 +1683,13 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
         0x12 => [0xA4, 0xA5],
         _ => [vk, vk],
     };
-    keys.iter().any(|k| sides.contains(&k.virtual_key))
+    keys.iter().any(|k| {
+        if let Some(&(_, pos_vk)) = larp_core::pad::LETTER_POSITIONS.iter().find(|&&(scan, _)| scan == k.scan_code) {
+            pos_vk == vk
+        } else {
+            sides.contains(&k.virtual_key)
+        }
+    })
 }
 
 /// A sprint click starts this long after the player starts moving (the
