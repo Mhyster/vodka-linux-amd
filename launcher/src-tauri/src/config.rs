@@ -171,7 +171,7 @@ impl Default for LaunchOptions {
             mfg_unlocker: PathBuf::new(),
             fsr4_upgrade: false,
             radv_transfer_queue: on_linux,
-            mouse_raw_thread: !on_linux,
+            mouse_raw_thread: true,
             vkd3d_device_filter: String::new(),
         }
     }

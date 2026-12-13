@@ -412,6 +412,7 @@ fn take_delta(block: usize, engine_ms: u32, scale: [f32; 2]) -> (i32, i32) {
     // this latch while new raw packets are already queued for the next tick.
     larp_gpu::framewarp::mark_input_consumed(scale);
     *latch = (block, now, engine_ms, dx, dy);
+    crate::mousestat::take(now, dx, dy);
     (dx, dy)
 }
 
@@ -844,7 +845,11 @@ fn raw_input(lparam: isize) {
             // Serialize the pair of writes with the drain in take_delta.
             let _guard = larp_gpu::framewarp::active()
                 .then(|| LATCH.lock().unwrap_or_else(|e| e.into_inner()));
-            RAW_DELTA.add(mouse.lLastX, mouse.lLastY, now_us());
+            let now = now_us();
+            RAW_DELTA.add(mouse.lLastX, mouse.lLastY, now);
+            if mouse.lLastX != 0 || mouse.lLastY != 0 {
+                crate::mousestat::packet(now, RAW_THREAD_ACTIVE.load(Ordering::Relaxed));
+            }
             larp_gpu::framewarp::record_mouse_counts(mouse.lLastX, mouse.lLastY);
         }
     }

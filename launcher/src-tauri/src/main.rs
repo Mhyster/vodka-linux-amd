@@ -58,7 +58,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
     };
     Bootstrap {
-        app_version: updater::CURRENT_VERSION.to_owned(),
+        app_version: format!("{}-stutter-fix", updater::CURRENT_VERSION),
         system_language: config::system_language(),
         config,
         config_path: state.base.join("launcher-config.json"),

@@ -361,7 +361,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'mouseRawThread',
     label: 'Dedicated Raw Mouse Input Thread',
-    description: 'Keep Off under Linux Wayland/XWayland to prevent dropped raw mouse input events (LARP_MOUSE_RAW_THREAD=0).',
+    description: 'Reads the mouse continuously so the camera moves evenly. Turn it off if the camera stops responding (LARP_MOUSE_RAW_THREAD).',
     control: 'toggle',
   },
   {

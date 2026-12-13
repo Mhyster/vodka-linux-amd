@@ -15099,6 +15099,9 @@ impl Meter {
             if thresh > 0 && u64::from(dt_us) >= thresh && !crate::pipeline::startup_active() {
                 // Samples overlap across workers and nested waits. They
                 // cannot be summed or subtracted from wall-clock time.
+                // The card's own memory at the hitch, zeros where the system
+                // reports none.
+                let (vram_used, vram_budget) = crate::cardmem::figures().map_or((0, 0), |f| (f.used >> 20, f.budget >> 20));
                 tracing::warn!(
                     dt_ms = format_args!("{:.1}", f64::from(dt_us) / 1e3),
                     present_ms = format_args!("{:.1}", h_us[HITCH_PRESENT] as f64 / 1e3),
@@ -15117,6 +15120,8 @@ impl Meter {
                     copyback_mb = format_args!("{:.2}", back[1] as f64 / 1e6),
                     draws = frame_draws,
                     making = crate::pipeline::making(),
+                    vram_used_mb = vram_used,
+                    vram_budget_mb = vram_budget,
                     "hitch: frame interval exceeded threshold"
                 );
             }
