@@ -1,24 +1,25 @@
-# VODKA v0.7.0 — Linux + AMD Radeon Edition (RDNA 2 / 3 / 4 · Mesa RADV)
+# VODKA v0.7.1 — Linux + AMD Radeon Edition (RDNA 2 / 3 / 4 · Mesa RADV)
 
-Native Linux + AMD Radeon port of [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (synced with **v0.7.0**), built and verified for **AMD Radeon RX 9070 XT (RDNA 4 / GFX1201, 16 GB VRAM)** and universally tuned for **RDNA 2 (RX 6000), RDNA 3 (RX 7000), and RDNA 4 (RX 9000)** GPUs running **Mesa RADV + GE-Proton11-16+ + `umu-run`**.
+Native Linux + AMD Radeon port of [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (synced with **v0.7.1**), built and verified for **AMD Radeon RX 9070 XT (RDNA 4 / GFX1201, 16 GB VRAM)** and universally tuned for **RDNA 2 (RX 6000), RDNA 3 (RX 7000), and RDNA 4 (RX 9000)** GPUs running **Mesa RADV + GE-Proton11-16+ + `umu-run`**.
 
-**This repository and its release archive contain no game files, game assets, saves, caches, or proprietary SDK binaries.** Supply your own copy of the Xbox Series title and install verified runtimes (`SDL3` and `AMD FidelityFX FSR`) directly inside the launcher's **Runtimes** tab.
+**This repository and its release archive contain no game files, game assets, saves, caches, or proprietary SDK binaries.** Supply your own copy of the Xbox Series title and install verified runtimes (`SDL3`, `AMD FidelityFX FSR`, `Intel XeSS`) directly inside the launcher's **Runtimes** tab.
 
 ## Highlights
 
-- **Synced with Upstream VODKA v0.7.0**:
-  - **Upstream AMD Radeon workarounds**: `bvh_fences`, `heap_first_lane`, `coherent_views`, `plain_ints`, `no_live_quads`, `kills_go_on`, RDNA 2 detection, texture copy ordering, and SEH shader compiler guard — all active automatically on Radeon GPUs.
-  - **Lighting, shadow & reflection fixes**: Fixes grainy columns and square blocks in local ray-traced shadows, fixes striped Ultra GI reflections, and extends indirect lighting coverage to native 4K.
-  - **Tighter VRAM & CPU overhead reductions**: Less repeated work in command recording, descriptor updates, and pipeline preparation, plus improved memory use on 8 GB cards.
-  - **New launcher features**: **Mods** page (native mods + VISE plugins/scripts), **First-Person FOV** (`70°–120°`), **F9 overlay scaling** (`75%–200%`), **3440×1440** direct ultrawide preset, **DualSense PlayStation input selector** (`Auto / Native / SDL` in Controls → DualSense Controller — fixes Bluetooth PS5 controllers showing as Xbox under Proton), **Full / Balanced / Fast** shader preparation modes, background saves, and partial trigger pressure keys (`U`/`O` + `7/8`/`9/0`).
-  - **Shader cache note**: Keep your existing shader cache when updating — shader translations rebuild once, and compatible driver pipelines are reused.
+- **Synced with Upstream VODKA v0.7.1**:
+  - **RDNA 2 / RDNA 3 visual & stability fixes**: Conservative lighting math (fixes blown-out/flickering RT lighting on RX 6000/7000), RX 6000 car-glass workaround, 32-lane particle fix, water reflection & 3D texture fixes, Wave64 facial animation shader, and `ALLOW_COMPACTION` for AMD RT acceleration structures.
+  - **Performance & streaming upgrades**: `HeapPass::begin` host overhead cut, dynamic texture mip-job scaling, DirectStorage worker priority aligned with command translators, and Wine `xmem` sentinel fix.
+  - **Shader cache note**: Keep your existing shader cache when updating — `v0.7.1` rebuilds updated shaders once and reuses compatible driver pipeline blobs.
+- **Linux + AMD RADV Enhancements (on top of v0.7.1)**:
+  - **Wine VRAM headroom guard & right-sized mip cache**: Reserves 384–1024 MiB of VRAM headroom under Wine (overridable via `LARP_CARD_RESERVE_MB` / `LARP_CARD_BUDGET_MB`) and tunes `LARP_KEPT_MIPS_MB` (`1024` on 16 GB, `2048` on ≥ 20 GB) to prevent VRAM-to-GTT spillover and late-session frame drops.
+  - **RADV transfer queue OFF by default**: Disabling `RADV_EXPERIMENTAL=transfer_queue` by default eliminates `0x887A0005` GPU hangs and improves p99 frame pacing & VRAM usage on Mesa RADV (still toggleable in **Settings → Game & Paths**).
+  - **Smooth mouse & frame generation**: Dedicated raw-input mouse thread (`LARP_MOUSE_RAW_THREAD=1`, thanks to [@celiy](https://github.com/Mhyster/vodka-linux-amd/pull/9)) enabled by default to eliminate camera-pan hitching; fixed XeSS 2× Frame Generation (`UI_MODE_BACKBUFFER_HUDLESS` default + optional HUD-apart `frame_generation_ui`); sibling FidelityFX DLL preloader so `LARP_FSR_PATH` reliably loads **FSR 4.1.1 / 3.1.5 + FSR FG 4.0.1 / 3.1.6** under Wine; 16× anisotropic filtering default (`LARP_ANISO_MIN=16`).
+  - **Desktop quality-of-life**: `systemd-inhibit` idle/sleep guard during gameplay (prevents KDE/GNOME screen dimming while playing on a controller), GE-Proton `< 11-16` compatibility warning + Exit Code 3 diagnostic hint, Linux `LARP_MODS_DIR` path & pressure-vessel mount fix, and GE-Proton 11-18+ FSR 4 / MLFG env var forwarding (`FSR4_UPGRADE`, `FSR4_MODEL`, `MLFG_UPGRADE`, `DXIL_SPIRV_CONFIG`, `PROTON_FSR4_INDICATOR`).
 - **Universal RDNA 2 / RDNA 3 / RDNA 4 Compatibility**:
   - **Smart FSR defaults**: Auto-enables `PROTON_FSR4_UPGRADE=1` (native FP8 **FSR 4.1.1**) **only on RDNA 4** (`RX 9060` / `RX 9070` / `GFX12`); **RDNA 2 (`RX 6000`)** and **RDNA 3 (`RX 7000`)** default cleanly to native **FSR 3.1** (manual toggle remains available in **Settings → Game & Paths**).
   - **Automatic VRAM & multi-GPU setup**: Auto-selects `Series X` on ≥ 11 GB VRAM and `Series S` on 8 GB cards, and auto-pins the discrete Radeon GPU via `VKD3D_FILTER_DEVICE_NAME` on systems with an iGPU.
-- **Native Linux Desktop Launcher (`vodka-launcher` v0.7.0)**:
-  - Full Tauri 2 / GTK3 / WebKit2GTK port with **Play**, **Mods**, **PC Setup** (Linux/RADV/Proton checks), **Settings** (Graphics, Upscaling, Controls, Game & Paths, Advanced), **Runtimes**, **Console**, `xdg-open` folder buttons, and App Finder entry (**`GTA VI - Vodka - Linux`**).
-- **All AMD RADV Fixes Preserved**:
-  - Dedicated SM 6.6 open-mouth / facial animation shader ([`0aa7934094794dbf.compute.hlsl`](shaders/replace/0aa7934094794dbf.compute.hlsl)), `LARP_FG_MIDFRAME=1` closed-loop FSR 2× FG pacer + descending `4.0.1 → 3.1.6` FSR FG provider fallback, 4-worker texture detile pool, `LARP_LATE_MOST=512`, `LARP_ASYNC_COMPUTE=0` default on AMD/Wine, 64 MiB shader-compiler stacks, Wine `MEM_MAPPED` fault filter, Wayland/XWayland mouse fix (`LARP_MOUSE_RAW_THREAD=0`), and AZERTY positional input.
+- **Native Linux Desktop Launcher (`vodka-launcher` v0.7.1)**:
+  - Full Tauri 2 / GTK3 / WebKit2GTK desktop app with **Play**, **Mods**, **PC Setup** (Linux/RADV/Proton checks), **Settings** (Graphics, Upscaling, Controls, Game & Paths, Advanced), **Runtimes**, **Console**, `xdg-open` folder buttons, and App Finder entry (**`GTA VI - Vodka - Linux`**).
 
 ## Requirements (Linux / AMD)
 
@@ -31,11 +32,11 @@ Native Linux + AMD Radeon port of [skuza-oss/vodka](https://github.com/skuza-oss
 
 ### Option A — Prebuilt Release Tarball (Fastest)
 
-1. Download `vodka-v0.7.0-linux-amd.tar.gz` from the **Releases** page.
+1. Download `vodka-v0.7.1-linux-amd.tar.gz` from the **Releases** page.
 2. Extract and run the installer:
    ```bash
-   tar -xzf vodka-v0.7.0-linux-amd.tar.gz
-   cd vodka-v0.7.0-linux-amd
+   tar -xzf vodka-v0.7.1-linux-amd.tar.gz
+   cd vodka-v0.7.1-linux-amd
    ./linux/install.sh
    ```
 3. Open your desktop app finder and launch **`GTA VI - Vodka - Linux`**.

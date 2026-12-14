@@ -26,6 +26,24 @@ struct Fields {
     border: [f32; 4],
 }
 
+/// Minimum anisotropy floor for samplers that already request anisotropic
+/// filtering (`LARP_ANISO_MIN`, default `16`; `0` / `off` / `1` keeps the
+/// console's own value). Point, bilinear, and non-anisotropic samplers are
+/// never touched.
+fn aniso_min() -> u32 {
+    static FLOOR: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *FLOOR.get_or_init(|| {
+        let Some(raw) = std::env::var("LARP_ANISO_MIN").ok() else {
+            return 16;
+        };
+        let s = raw.trim().to_ascii_lowercase();
+        if matches!(s.as_str(), "0" | "off" | "false" | "no" | "default") {
+            return 1;
+        }
+        s.parse::<u32>().ok().map_or(16, |v| v.clamp(1, 16))
+    })
+}
+
 impl Fields {
     fn host(&self) -> D3D12_SAMPLER_DESC {
         let linear = |f: u32| u32::from(f == 1 || f == 3);
@@ -55,7 +73,7 @@ impl Fields {
             // Tequila 94e3ef8: leave LARP_MIP_BIAS to the shared host policy.
             MipLODBias: self.bias,
             MaxAnisotropy: if aniso {
-                self.anisotropy.clamp(1, 16)
+                self.anisotropy.max(aniso_min()).clamp(1, 16)
             } else {
                 1
             },

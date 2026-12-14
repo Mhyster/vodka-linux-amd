@@ -129,6 +129,7 @@ fi
 
 export LARP_FRAME_RATE="${LARP_FRAME_RATE:-60}"
 export LARP_TITLE_MEMORY="${LARP_TITLE_MEMORY:-title}"
+export LARP_MOUSE_RAW_THREAD="${LARP_MOUSE_RAW_THREAD:-1}"
 
 if [[ "$GPU_VENDOR" == "amd" ]]; then
   export AMD_VULKAN_ICD="${AMD_VULKAN_ICD:-RADV}"
@@ -148,12 +149,39 @@ if [[ "$GPU_VENDOR" == "amd" ]]; then
       fi
     done
   fi
-  if [[ "${LARP_RADV_TRANSFER_QUEUE:-1}" == "1" ]]; then
+  if [[ "${LARP_RADV_TRANSFER_QUEUE:-0}" == "1" ]]; then
     case ",${RADV_EXPERIMENTAL:-}," in
       *,transfer_queue,*) ;;
       ,,) export RADV_EXPERIMENTAL="transfer_queue" ;;
       *) export RADV_EXPERIMENTAL="${RADV_EXPERIMENTAL},transfer_queue" ;;
     esac
+  fi
+  # RDNA 4 BVH4 compatibility (#14): opt-in workaround for GPU page faults at
+  # world load on some RX 9000 setups. Slightly slower ray tracing.
+  if [[ "${LARP_RADV_BVH4:-0}" == "1" ]]; then
+    case ",${RADV_DEBUG:-}," in
+      *,bvh4,*) ;;
+      ,,) export RADV_DEBUG="bvh4" ;;
+      *) export RADV_DEBUG="${RADV_DEBUG},bvh4" ;;
+    esac
+  fi
+  # Note: keep LARP_SUBMIT_AHEAD, LARP_HEAP_DIRECT, LARP_OBJECT_DIRECT, and
+  # LARP_THIN_LARGEST_FIRST at their upstream default (off) on RADV: enabling
+  # them triggers intermittent amdgpu [gfxhub] page faults (0x887A0005) at
+  # world spawn under vkd3d-proton.
+  if [[ -z "${LARP_KEPT_MIPS_MB:-}" ]]; then
+    for vram_file in /sys/class/drm/card*/device/mem_info_vram_total; do
+      if [[ -r "$vram_file" ]]; then
+        vram_bytes="$(cat "$vram_file" 2>/dev/null || echo 0)"
+        if [[ "$vram_bytes" =~ ^[0-9]+$ ]] && (( vram_bytes >= 20000000000 )); then
+          export LARP_KEPT_MIPS_MB="2048"
+          break
+        elif [[ "$vram_bytes" =~ ^[0-9]+$ ]] && (( vram_bytes >= 15000000000 )); then
+          export LARP_KEPT_MIPS_MB="1024"
+          break
+        fi
+      fi
+    done
   fi
   if [[ -n "${LARP_FSR_PATH:-}" ]]; then
     export LARP_UPSCALER="${LARP_UPSCALER:-fsr}"

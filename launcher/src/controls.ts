@@ -355,13 +355,19 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'radvTransferQueue',
     label: 'RADV Transfer Queue (SDMA)',
-    description: 'Sets RADV_EXPERIMENTAL=transfer_queue for dedicated SDMA async texture/geometry copies on Mesa RADV.',
+    description: 'Optional: sets RADV_EXPERIMENTAL=transfer_queue for dedicated SDMA copies on Mesa RADV. Keep Off by default for best stability, p99 frame pacing, and lower VRAM usage.',
+    control: 'toggle',
+  },
+  {
+    key: 'radvBvh4',
+    label: 'RDNA 4 BVH4 Compatibility',
+    description: 'RX 9000 only: turn on if the game crashes with GPU error 0x887A0005 right after the main menu or world load. Adds RADV_DEBUG=bvh4 (4-wide ray-tracing structures). Slightly slower ray tracing, so leave it Off unless you need it.',
     control: 'toggle',
   },
   {
     key: 'mouseRawThread',
     label: 'Dedicated Raw Mouse Input Thread',
-    description: 'Keep Off under Linux Wayland/XWayland to prevent dropped raw mouse input events (LARP_MOUSE_RAW_THREAD=0).',
+    description: 'Reads the mouse continuously so the camera moves evenly without micro-stutters. Turn it off if the camera stops responding on Wayland (LARP_MOUSE_RAW_THREAD).',
     control: 'toggle',
   },
   {
@@ -413,6 +419,13 @@ export const autoCenterOptions: SegmentedOption[] = [
   { value: 'off', label: 'Off' },
   { value: 'on', label: 'Stock' },
 ]
+
+// This changes how on-foot bindings are interpreted. It has no key capture.
+export const autoPadLayoutControl = {
+  key: 'autoPadLayout',
+  label: 'Automatic controller layout',
+  description: 'Match on-foot keyboard controls to the in-game controller layout. Turn off to use your button bindings directly.',
+} as const
 
 export const keybindGroups: KeybindGroupMeta[] = [
   {
@@ -530,6 +543,7 @@ export const upscalingTabFields: string[] = [
   'upscaler_sharpening',
   'frame_generation',
   'frame_generator',
+  'frame_generation_ui',
   'useMfgUnlocker',
   'reflex',
 ]
@@ -537,7 +551,7 @@ export const upscalingTabFields: string[] = [
 /** Game & everyday paths tab (launch preference + core user directories). */
 export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'weatherFix']
 export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']
-export const linuxLaunchFields: string[] = ['fsr4Upgrade', 'radvTransferQueue', 'vkd3dDeviceFilter', 'mouseRawThread']
+export const linuxLaunchFields: string[] = ['fsr4Upgrade', 'radvTransferQueue', 'radvBvh4', 'vkd3dDeviceFilter', 'mouseRawThread']
 export const linuxPathKeys: (keyof Paths)[] = ['protonPath', 'winePrefix']
 
 /** Advanced tuning fields moved cleanly out of everyday tabs. */
@@ -577,6 +591,7 @@ export const friendlyDescriptions: Record<string, string> = {
   upscaler_sharpener: 'RCAS reduces halos. CAS brings out fine detail.',
   frame_generation: 'Adds extra frames for smoother motion.',
   frame_generator: 'DLSS needs an RTX card. FSR works on most GPUs.',
+  frame_generation_ui: 'Keeps the HUD and layer panels out of frame generation: DLSS / XeSS lay them over each generated frame (sharper HUD in motion). Game HUD needs the Series S preset.',
   reflex: 'Reduces the delay between input and what you see.',
   texture_detail: 'Lower this if you run out of video memory.',
   motion_blur: 'Blurs movement to make it look smoother.',
@@ -647,6 +662,10 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: '2x', label: '2×' },
     { value: '3x', label: '3×' },
     { value: '4x', label: '4×' },
+  ],
+  frame_generation_ui: [
+    { value: 'default', label: 'Off', matches: ['default', 'off'] },
+    { value: 'on', label: 'HUD apart' },
   ],
   frame_generator: [
     { value: 'default', label: 'Auto' },

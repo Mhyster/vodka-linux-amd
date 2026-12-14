@@ -34,8 +34,12 @@ const INIT_JITTERED_MV: u32 = 1 << 4;
 const RES_HUDLESS_COLOR: u32 = 0;
 const RES_DEPTH: u32 = 1;
 const RES_MOTION_VECTOR: u32 = 2;
+const RES_UI: u32 = 3;
 const RV_ONLY_NOW: u32 = 1;
 const UI_MODE_BACKBUFFER_HUDLESS: u32 = 4;
+/// Interpolate the HUD-less picture, blend the interface texture over it;
+/// in effect only while UI composition is on ([`set_ui`]).
+const UI_MODE_HUDLESS_UITEXTURE: u32 = 3;
 const LOG_WARNING: u32 = 2;
 const XELL_SIMULATION_START: u32 = 0;
 const XELL_SIMULATION_END: u32 = 1;
@@ -128,6 +132,7 @@ struct Api {
     properties: unsafe extern "C" fn(Handle, *mut Properties) -> i32,
     set_interpolated: unsafe extern "C" fn(Handle, u32) -> i32,
     set_enabled: unsafe extern "C" fn(Handle, u32) -> i32,
+    set_ui_composition: unsafe extern "C" fn(Handle, u32) -> i32,
     tag_resource: unsafe extern "C" fn(Handle, *mut c_void, u32, *const ResourceData) -> i32,
     tag_constants: unsafe extern "C" fn(Handle, u32, *const FrameConstants) -> i32,
     set_present_id: unsafe extern "C" fn(Handle, u32) -> i32,
@@ -248,6 +253,7 @@ fn load() -> Result<Api, String> {
         properties: f!(fg, c"xefgSwapChainGetProperties"),
         set_interpolated: f!(fg, c"xefgSwapChainSetNumInterpolatedFrames"),
         set_enabled: f!(fg, c"xefgSwapChainSetEnabled"),
+        set_ui_composition: f!(fg, c"xefgSwapChainSetUiCompositionState"),
         tag_resource: f!(fg, c"xefgSwapChainD3D12TagFrameResource"),
         tag_constants: f!(fg, c"xefgSwapChainTagFrameConstants"),
         set_present_id: f!(fg, c"xefgSwapChainSetPresentId"),
@@ -293,6 +299,11 @@ struct Running {
     flags: u32,
     enabled: bool,
     tagged: bool,
+    /// Whether the swap chain was created with `UI_MODE_HUDLESS_UITEXTURE` (`3`).
+    ui_texture_mode: bool,
+    /// UI composition on ([`set_ui`]): the interface texture is laid over
+    /// the generated pictures, not interpolated.
+    ui: bool,
     /// The frame id last given to `xellSleep`.
     slept: Option<u32>,
     meter: Meter,
@@ -402,6 +413,7 @@ pub(crate) fn swap_chain(
         tracing::warn!("XeSS frame generation: not supported on this device; presenting without it");
         return None;
     }
+    let ui_texture_mode = crate::dlssfg::ui_apart();
     let flags = INIT_INVERTED_DEPTH;
     let params = InitParams {
         application_swap_chain: null_mut(),
@@ -416,7 +428,7 @@ pub(crate) fn swap_chain(
         temp_texture_heap: null_mut(),
         texture_heap_offset: 0,
         pipeline_library: null_mut(),
-        ui_mode: UI_MODE_BACKBUFFER_HUDLESS,
+        ui_mode: if ui_texture_mode { UI_MODE_HUDLESS_UITEXTURE } else { UI_MODE_BACKBUFFER_HUDLESS },
     };
     let mut chain = null_mut();
     // SAFETY: live handles; the description, factory and queue outlive the call.
@@ -466,7 +478,22 @@ pub(crate) fn swap_chain(
         multiplier = interpolated.saturating_add(1),
         "XeSS frame generation: its swap chain presents"
     );
-    *held() = Some(Running { fg, xell, id: 0, flags, enabled: false, tagged: false, slept: None, meter: Meter::new() });
+    // `xefgSwapChainD3D12InitFromSwapChain` starts with UI composition enabled
+    // when initialized in `UI_MODE_HUDLESS_UITEXTURE`: track `ui: true` so the
+    // first frame without a separate `RES_UI` plane explicitly disables it
+    // instead of failing with `result=-12` ("UI mode is 3").
+    *held() = Some(Running {
+        fg,
+        xell,
+        id: 0,
+        flags,
+        enabled: false,
+        tagged: false,
+        ui_texture_mode,
+        ui: ui_texture_mode,
+        slept: None,
+        meter: Meter::new(),
+    });
     SHOWN_EACH.store(0, Relaxed);
     PRESENTS.store(true, Release);
     Some(swap_chain)
@@ -496,6 +523,7 @@ pub(crate) fn tag(
     list: &ID3D12GraphicsCommandList,
     hudless: &ID3D12Resource,
     hudless_state: D3D12_RESOURCE_STATES,
+    ui: Option<&ID3D12Resource>,
     size: [u32; 2],
 ) -> Option<[ID3D12Resource; 2]> {
     let mut running = held();
@@ -555,6 +583,12 @@ pub(crate) fn tag(
         if code == SUCCESS {
             code = (api.tag_resource)(r.fg, raw, id, &tag(RES_HUDLESS_COLOR, hudless, size, hudless_state));
         }
+        if code == SUCCESS
+            && r.ui_texture_mode
+            && let Some(ui) = ui
+        {
+            code = (api.tag_resource)(r.fg, raw, id, &tag(RES_UI, ui, size, crate::dlssfg::PICTURE_REST));
+        }
         if code == SUCCESS {
             code = (api.tag_constants)(r.fg, id, &constants);
         }
@@ -570,6 +604,9 @@ pub(crate) fn tag(
         return Some([input.depth, input.vectors]);
     }
     r.tagged = true;
+    if r.ui_texture_mode {
+        set_ui(api, r, ui.is_some());
+    }
     set_enabled(api, r, true);
     Some([input.depth, input.vectors])
 }
@@ -584,6 +621,26 @@ fn sleep(api: &Api, r: &mut Running) {
         r.meter.sleep_ms += f64::from(ms);
         r.meter.sleep_longest_ms = r.meter.sleep_longest_ms.max(ms);
         r.slept = Some(r.id);
+    }
+}
+
+/// UI composition on or off: on, the interface texture tagged with the frame
+/// is blended over the HUD-less pictures generated; off, the whole back
+/// buffer is interpolated.
+fn set_ui(api: &Api, r: &mut Running, on: bool) {
+    if r.ui == on {
+        return;
+    }
+    // SAFETY: a live context.
+    let code = unsafe { (api.set_ui_composition)(r.fg, u32::from(on)) };
+    if code == SUCCESS {
+        r.ui = on;
+        tracing::info!(on, "XeSS frame generation: interface composed over the generated pictures");
+    } else {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!(code, "XeSS frame generation: UI composition could not be set (said once)");
+        }
     }
 }
 

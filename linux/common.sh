@@ -73,7 +73,7 @@ vodka_load_dirs() {
       saved_names+=("$var")
       saved_vals["$var"]="${!var}"
     fi
-  done < <(compgen -e LARP_ || true; compgen -e VODKA_ || true; printf '%s\n' WINEPREFIX PROTONPATH GAMEID VKD3D_CONFIG VKD3D_FILTER_DEVICE_NAME RADV_EXPERIMENTAL AMD_VULKAN_ICD PROTON_FSR4_UPGRADE VK_DRIVER_FILES VK_ICD_FILENAMES)
+  done < <(compgen -e LARP_ || true; compgen -e VODKA_ || true; printf '%s\n' WINEPREFIX PROTONPATH GAMEID VKD3D_CONFIG VKD3D_FILTER_DEVICE_NAME RADV_EXPERIMENTAL AMD_VULKAN_ICD PROTON_FSR4_UPGRADE PROTON_FSR4_INDICATOR FSR4_UPGRADE FSR4_MODEL MLFG_UPGRADE DXIL_SPIRV_CONFIG VK_DRIVER_FILES VK_ICD_FILENAMES)
 
   if [[ -f "$cfg" && "$cfg" != "/dev/null" ]]; then
     local allexport_was=0
