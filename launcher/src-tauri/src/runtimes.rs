@@ -15,44 +15,38 @@ use zip::ZipArchive;
 
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const MAX_MEMBER: u64 = 192 * 1024 * 1024;
+const NR_DLL: &str = "nvngx_dlssnr.dll";
+// Only the pinned NR archive and its two known DLLs need higher limits.
+const NR_ARCHIVE_SIZE: u64 = 745_405_590;
+const NR_MAX_MEMBER: u64 = 276_162_560;
+
+#[cfg(windows)]
+const NR_ARCHIVE: Source = Source::Archive {
+    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
+    pin: Some("ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4"),
+};
 
 struct Member {
     name: &'static str,
     in_archive: &'static str,
     sha256: &'static str,
-    alt_sha256: &'static [&'static str],
 }
 
 impl Member {
+    fn size_limit(&self) -> u64 {
+        if self.name == NR_DLL {
+            NR_MAX_MEMBER
+        } else {
+            MAX_MEMBER
+        }
+    }
+
     const fn new(name: &'static str, in_archive: &'static str, sha256: &'static str) -> Self {
         Self {
             name,
             in_archive,
             sha256,
-            alt_sha256: &[],
         }
-    }
-
-    const fn with_alts(
-        name: &'static str,
-        in_archive: &'static str,
-        sha256: &'static str,
-        alt_sha256: &'static [&'static str],
-    ) -> Self {
-        Self {
-            name,
-            in_archive,
-            sha256,
-            alt_sha256,
-        }
-    }
-
-    fn matches(&self, actual: &str) -> bool {
-        actual.eq_ignore_ascii_case(self.sha256)
-            || self
-                .alt_sha256
-                .iter()
-                .any(|alt| actual.eq_ignore_ascii_case(alt))
     }
 }
 
@@ -73,6 +67,20 @@ struct Package {
     folder: &'static str,
     source: Source,
     members: &'static [Member],
+}
+
+impl Package {
+    fn is_nr(&self) -> bool {
+        matches!(self.id, "dlss-nr" | "dlss-nr-compat")
+    }
+
+    fn download_limit(&self) -> u64 {
+        if self.is_nr() {
+            NR_ARCHIVE_SIZE
+        } else {
+            MAX_DOWNLOAD
+        }
+    }
 }
 
 const PACKAGES: &[Package] = &[
@@ -148,6 +156,34 @@ const PACKAGES: &[Package] = &[
             "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",
         )],
     },
+    // The two openNR 310.9.16 reference hashes identify the signed input and
+    // unsigned FP16 output. Never put the latter on the NGX search path.
+    #[cfg(windows)]
+    Package {
+        id: "dlss-nr",
+        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 50, NVIDIA-signed)",
+        detail: "Experimental",
+        folder: "dlss",
+        source: NR_ARCHIVE,
+        members: &[Member::new(
+            NR_DLL,
+            "OptiScaler/streamline/nvngx_dlssnr.dll",
+            "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",
+        )],
+    },
+    #[cfg(windows)]
+    Package {
+        id: "dlss-nr-compat",
+        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 20/30/40, unsigned openNR)",
+        detail: "Experimental",
+        folder: "dlss-nr-compat",
+        source: NR_ARCHIVE,
+        members: &[Member::new(
+            NR_DLL,
+            NR_DLL,
+            "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed",
+        )],
+    },
     Package {
         id: "dlss-int8",
         title: "DLSS INT8 Accelerator 0.4.3-bugfix2",
@@ -208,30 +244,27 @@ const PACKAGES: &[Package] = &[
     },
     Package {
         id: "fsr",
-        title: "AMD FidelityFX FSR 4 / 2.4.0",
-        detail: "FSR 4 / 3.1 upscaling and 2× frame generation (accepts AMD-signed FSR 4.1.1 and FidelityFX SDK 2.4.0 DLLs).",
+        title: "AMD FidelityFX 2.4.0",
+        detail: "FSR upscaling and 2× frame generation.",
         folder: "fsr",
         source: Source::Files {
             base: "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin",
         },
         members: &[
-            Member::with_alts(
+            Member::new(
                 "amd_fidelityfx_loader_dx12.dll",
                 "",
                 "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
-                &["e2d85aa05a9bd9ed8b38935fdf5199372cca6f74c12015143bb6f945ee1608aa"],
             ),
-            Member::with_alts(
+            Member::new(
                 "amd_fidelityfx_upscaler_dx12.dll",
                 "",
                 "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
-                &["d0dcccc74a43c44ba435b7a369b456e0970d8a4464e4bd683119b374f2c9fb46"],
             ),
-            Member::with_alts(
+            Member::new(
                 "amd_fidelityfx_framegeneration_dx12.dll",
                 "",
                 "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
-                &["02297beedd285e822d3a64f314cf00faf378dcec0edc47ff0c4dd71b3a8c2f18"],
             ),
         ],
     },
@@ -334,6 +367,16 @@ enum State {
     Missing,
 }
 
+impl State {
+    fn needs_explicit_install(self) -> bool {
+        self != State::Verified
+    }
+
+    fn needs_bulk_install(self) -> bool {
+        self == State::Missing
+    }
+}
+
 #[derive(Serialize)]
 pub struct Status {
     id: &'static str,
@@ -343,6 +386,24 @@ pub struct Status {
     status: State,
     missing: Vec<&'static str>,
     mismatched: Vec<&'static str>,
+}
+
+impl Status {
+    pub(crate) fn verification(&self) -> String {
+        let state = match self.status {
+            State::Verified => "verified",
+            State::Missing => "missing",
+            State::Installed => "unverified",
+        };
+        let mut summary = format!("{}: {state}", self.id);
+        if !self.missing.is_empty() {
+            summary.push_str(&format!(" (missing: {})", self.missing.join(", ")));
+        }
+        if !self.mismatched.is_empty() {
+            summary.push_str(&format!(" (hash mismatch or unreadable: {})", self.mismatched.join(", ")));
+        }
+        summary
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -365,15 +426,10 @@ fn progress(app: &AppHandle, package: &Package, message: &str, bytes: u64, total
     );
 }
 
-fn hash(source: impl Read) -> Result<String> {
+fn hash(source: impl Read, limit: u64) -> Result<String> {
     let mut hash = Sha256::new();
-    std::io::copy(&mut source.take(MAX_DOWNLOAD + 1), &mut hash).and_then(|bytes| {
-        if bytes > MAX_DOWNLOAD {
-            Err(std::io::Error::other("File exceeds the download limit"))
-        } else {
-            Ok(bytes)
-        }
-    })?;
+    let bytes = std::io::copy(&mut source.take(limit + 1), &mut hash)?;
+    ensure!(bytes <= limit, "File exceeds the download limit");
     Ok(format!("{:x}", hash.finalize()))
 }
 
@@ -383,49 +439,6 @@ fn verify(actual: &str, expected: &str, file: &str) -> Result<()> {
         "SHA-256 mismatch for {file}. Expected {expected}, received {actual}"
     );
     Ok(())
-}
-
-fn verify_member(actual: &str, member: &Member) -> Result<()> {
-    ensure!(
-        member.matches(actual),
-        "SHA-256 mismatch for {}. Expected {}, received {actual}",
-        member.name,
-        member.sha256
-    );
-    Ok(())
-}
-
-fn package_applicable(package: &Package) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        // Never install Windows D3D12 Agility SDK beside vodka.exe on Linux:
-        // it shadows vkd3d-proton's d3d12core.dll and breaks Proton startup.
-        if package.id == "agility" {
-            return false;
-        }
-        let is_nvidia = crate::hardware::detect_linux_gpus()
-            .first()
-            .is_some_and(|g| g.vendor == 0x10de);
-        if !is_nvidia
-            && matches!(
-                package.id,
-                "dlss" | "dlss-rr" | "dlss-int8" | "streamline" | "mfg"
-            )
-        {
-            return false;
-        }
-    }
-    let _ = package;
-    true
-}
-
-fn local_fsr_sources() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        dirs.push(home.join(".local/share/vodka/fsr"));
-        dirs.push(home.join(".local/share/larp/fsr"));
-    }
-    dirs
 }
 
 fn status(root: &Path, package: &Package) -> Status {
@@ -438,8 +451,8 @@ fn status(root: &Path, package: &Package) -> Status {
             missing.push(member.name);
         } else if !File::open(file)
             .ok()
-            .and_then(|file| hash(file).ok())
-            .is_some_and(|actual| member.matches(&actual))
+            .and_then(|file| hash(file, member.size_limit()).ok())
+            .is_some_and(|actual| actual.eq_ignore_ascii_case(member.sha256))
         {
             mismatched.push(member.name);
         }
@@ -465,7 +478,7 @@ fn status(root: &Path, package: &Package) -> Status {
 pub fn list(root: Option<&Path>) -> Vec<Status> {
     PACKAGES
         .iter()
-        .filter(|package| package_applicable(package))
+        .filter(|p| crate::platform::runtime_allowed(p.id))
         .map(|package| {
             if let Some(root) = root {
                 status(root, package)
@@ -532,8 +545,9 @@ fn download(
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|error| problem(&error))?;
     let total = response.content_length();
+    let limit = package.download_limit();
     ensure!(
-        total.is_none_or(|bytes| bytes <= MAX_DOWNLOAD),
+        total.is_none_or(|bytes| bytes <= limit),
         "{name} exceeds the download size limit"
     );
     let mut file = NamedTempFile::new_in(dir)?;
@@ -547,10 +561,7 @@ fn download(
             break;
         }
         bytes += read as u64;
-        ensure!(
-            bytes <= MAX_DOWNLOAD,
-            "{name} exceeds the download size limit"
-        );
+        ensure!(bytes <= limit, "{name} exceeds the download size limit");
         file.write_all(&buffer[..read])?;
         if last.elapsed() >= Duration::from_millis(100) {
             progress(app, package, name, bytes, total);
@@ -565,14 +576,15 @@ fn download(
 fn stage(mut source: impl Read, parent: &Path, member: &Member) -> Result<NamedTempFile> {
     // Stage on the runtime filesystem so persisting into a subdirectory is atomic.
     let mut output = NamedTempFile::new_in(parent)?;
-    let bytes = std::io::copy(&mut source.by_ref().take(MAX_MEMBER + 1), &mut output)?;
+    let limit = member.size_limit();
+    let bytes = std::io::copy(&mut source.by_ref().take(limit + 1), &mut output)?;
     ensure!(
-        bytes <= MAX_MEMBER,
+        bytes <= limit,
         "{} exceeds the file size limit",
         member.name
     );
     output.seek(SeekFrom::Start(0))?;
-    verify_member(&hash(&mut output)?, member)?;
+    verify(&hash(&mut output, limit)?, member.sha256, member.name)?;
     output.as_file().sync_all()?;
     Ok(output)
 }
@@ -582,15 +594,19 @@ type Staged<'a> = Vec<(&'a Member, NamedTempFile)>;
 fn extract<'a>(
     mut archive: impl Read + Seek,
     parent: &Path,
-    members: &'a [Member],
-    pin: Option<&str>,
+    package: &'a Package,
 ) -> Result<Staged<'a>> {
-    if let Some(pin) = pin {
-        verify(&hash(&mut archive)?, pin, "the runtime archive")?;
+    if let Source::Archive { pin: Some(pin), .. } = package.source {
+        verify(
+            &hash(&mut archive, package.download_limit())?,
+            pin,
+            "the runtime archive",
+        )?;
         archive.seek(SeekFrom::Start(0))?;
     }
     let mut archive = ZipArchive::new(archive).context("Opening the runtime archive")?;
-    members
+    package
+        .members
         .iter()
         .map(|member| {
             let entry = archive
@@ -616,8 +632,71 @@ fn commit(dir: &Path, staged: Staged<'_>) -> Result<()> {
 fn lookup(id: &str) -> Result<&'static Package> {
     PACKAGES
         .iter()
-        .find(|package| package.id == id)
+        .find(|package| package.id == id && crate::platform::runtime_allowed(id))
         .context("Unknown runtime package")
+}
+
+// IPC accepts package IDs only. Resolve the existing directory again here,
+// including junctions, instead of trusting a path assembled by the webview.
+fn component_dir(root: &Path, id: Option<&str>) -> Result<PathBuf> {
+    let Some(id) = id else { return Ok(root.to_owned()) };
+    let target = root.join(lookup(id)?.folder);
+    if !target.try_exists()? {
+        return Ok(root.to_owned());
+    }
+    ensure!(
+        target.is_dir() && target.canonicalize()?.starts_with(root.canonicalize()?),
+        "Component folder is outside the installation"
+    );
+    Ok(target)
+}
+
+#[tauri::command]
+pub(crate) fn open_runtime_folder(larp_exe: PathBuf, id: Option<String>) -> crate::Reply<()> {
+    crate::reply((|| {
+        crate::platform::validate_runtime(&larp_exe)?;
+        let root = crate::process::runtime_dir(&larp_exe)?;
+        ensure!(root.is_absolute(), "Select an absolute installation path");
+        crate::platform::open(component_dir(&root, id.as_deref())?.as_os_str())
+    })())
+}
+
+// Keep the two NR directories distinct even if one is a junction to the
+// other. Deny directory renames but allow staging and renaming files inside.
+fn prepare_dir(root: &Path, package: &Package) -> Result<(PathBuf, Option<File>)> {
+    let dir = root.join(package.folder);
+    fs::create_dir_all(&dir)?;
+    #[cfg(windows)]
+    if package.is_nr() {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+            FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        let guard = File::options()
+            .read(true)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+            .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+            .open(&dir)?;
+        let meta = guard.metadata()?;
+        ensure!(
+            meta.is_dir() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0,
+            "Cannot install Neural Rendering into a linked directory"
+        );
+        // Also reject a link in the opposite direction, from the other
+        // package to this otherwise ordinary directory.
+        let other = root.join(if package.id == "dlss-nr" {
+            "dlss-nr-compat"
+        } else {
+            "dlss"
+        });
+        ensure!(
+            !other.try_exists()? || !same_file::is_same_file(&dir, other)?,
+            "Neural Rendering requires separate runtime directories"
+        );
+        return Ok((dir, Some(guard)));
+    }
+    Ok((dir, None))
 }
 
 fn install_one(
@@ -627,50 +706,23 @@ fn install_one(
     package: &Package,
     current: &Status,
 ) -> Result<()> {
-    let dir = root.join(package.folder);
-    fs::create_dir_all(&dir)?;
-    if package.id == "fsr" {
-        // Prefer local verified AMD-signed FSR 4.1.1 / SDK 2.4.0 DLLs when already on disk.
-        let mut local_staged = Vec::new();
-        for member in package.members.iter().filter(|member| {
-            current.missing.contains(&member.name) || current.mismatched.contains(&member.name)
-        }) {
-            if let Some(src) = local_fsr_sources()
-                .into_iter()
-                .map(|d| d.join(member.name))
-                .find(|p| p.is_file())
-                && let Ok(file) = File::open(&src)
-                && let Ok(staged_file) = stage(file, &dir, member)
-            {
-                local_staged.push((member, staged_file));
-            }
-        }
-        if local_staged.len()
-            == package
-                .members
-                .iter()
-                .filter(|m| {
-                    current.missing.contains(&m.name) || current.mismatched.contains(&m.name)
-                })
-                .count()
-            && !local_staged.is_empty()
-        {
-            progress(app, package, "Installing local verified FSR files", 0, None);
-            return commit(&dir, local_staged);
-        }
-    }
+    let (dir, _guard) = prepare_dir(root, package)?;
     let staged = match package.source {
-        Source::Archive { url, pin } => {
+        Source::Archive { url, .. } => {
             let file = download(
                 app,
                 client,
                 package,
                 &dir,
                 url,
-                "Downloading official archive",
+                if package.is_nr() {
+                    "Downloading…"
+                } else {
+                    "Downloading official archive"
+                },
             )?;
             progress(app, package, "Verifying archive files", 0, None);
-            extract(file, &dir, package.members, pin)?
+            extract(file, &dir, package)?
         }
         Source::Files { base } => {
             let mut staged = Vec::new();
@@ -694,7 +746,14 @@ fn install_one(
     commit(&dir, staged)
 }
 
+fn bulk_packages() -> impl Iterator<Item = &'static Package> {
+    PACKAGES
+        .iter()
+        .filter(|p| !p.is_nr() && crate::platform::runtime_allowed(p.id))
+}
+
 pub fn install(app: &AppHandle, root: &Path, id: Option<&str>) -> Result<()> {
+    if let Some(id) = id { lookup(id)?; }
     let client = Client::builder()
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
@@ -704,15 +763,15 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>) -> Result<()> {
     if let Some(id) = id {
         let package = lookup(id)?;
         let current = status(root, package);
-        if current.status != State::Verified {
+        if current.status.needs_explicit_install() {
             install_one(app, &client, root, package, &current)?;
         }
         return Ok(());
     }
     let mut errors = Vec::new();
-    for package in PACKAGES.iter().filter(|p| package_applicable(p)) {
+    for package in bulk_packages() {
         let current = status(root, package);
-        if current.status == State::Missing
+        if current.status.needs_bulk_install()
             && let Err(error) = install_one(app, &client, root, package, &current)
         {
             errors.push(format!("{}: {error:#}", package.title));
@@ -724,9 +783,8 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>) -> Result<()> {
 
 pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Result<()> {
     let package = lookup(id)?;
-    let dir = root.join(package.folder);
     ensure!(!files.is_empty(), "Choose at least one runtime file");
-    fs::create_dir_all(&dir)?;
+    let (dir, _guard) = prepare_dir(root, package)?;
     let mut staged = Vec::new();
     for file in files {
         let display = file
@@ -735,23 +793,21 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
             .to_string_lossy();
         progress(app, package, &format!("Verifying {display}"), 0, None);
         let mut source = File::open(file).with_context(|| format!("Opening {}", file.display()))?;
-        let actual = hash(&mut source)?;
+        let actual = hash(&mut source, package.download_limit())?;
         source.seek(SeekFrom::Start(0))?;
         if let Some(member) = package
             .members
             .iter()
-            .find(|member| member.matches(&actual))
+            .find(|member| actual.eq_ignore_ascii_case(member.sha256))
         {
             staged.push((member, stage(source, &dir, member)?));
-        } else if let Source::Archive { pin, .. } = package.source {
-            staged.extend(
-                extract(source, &dir, package.members, pin).with_context(|| {
-                    format!(
-                        "{} is not a verified file or archive for {}",
-                        display, package.title
-                    )
-                })?,
-            );
+        } else if matches!(package.source, Source::Archive { .. }) {
+            staged.extend(extract(source, &dir, package).with_context(|| {
+                format!(
+                    "{} is not a verified file or archive for {}",
+                    display, package.title
+                )
+            })?);
         } else {
             bail!(
                 "SHA-256 mismatch: {display} does not match a file for {}",
@@ -761,6 +817,9 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
     }
     commit(&dir, staged)
 }
+
+#[cfg(test)]
+mod tests_contract;
 
 #[cfg(test)]
 mod tests {

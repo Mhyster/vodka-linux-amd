@@ -430,7 +430,7 @@ pub(super) fn rollback_root(base: &Path, current: &Path, selected: &Path) -> Res
             !bytes.starts_with(b"\xef\xbb\xbf"),
             "Older launchers cannot read this configuration. Change and save a launcher setting, reopen VODKA, then retry the rollback."
         );
-        let cfg: crate::config::Config = serde_json::from_slice(&bytes)
+        let cfg: Config = serde_json::from_slice(&bytes)
             .with_context(|| format!("Reading {}", file.display()))?;
         cfg.paths.larp_exe
     } else {

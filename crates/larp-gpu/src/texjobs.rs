@@ -76,7 +76,12 @@ fn asked_for(text: Option<&str>) -> Asked {
 
 fn asked() -> Asked {
     static ASKED: OnceLock<Asked> = OnceLock::new();
-    *ASKED.get_or_init(|| asked_for(std::env::var("LARP_TEX_JOB_LIMITS").ok().as_deref()))
+    *ASKED.get_or_init(|| match std::env::var("LARP_TEX_JOB_LIMITS") {
+        Ok(text) => asked_for(Some(&text)),
+        // The adaptive limits scale the same eligibility check: never both.
+        Err(_) if std::env::var("LARP_ADAPTIVE_MIP_LIMITS").as_deref() == Ok("1") => Asked::Off,
+        Err(_) => asked_for(None),
+    })
 }
 
 /// Whether the title's lowering of rising bands at speed is kept off

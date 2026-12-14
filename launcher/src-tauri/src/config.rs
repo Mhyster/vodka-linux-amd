@@ -37,18 +37,6 @@ pub struct Paths {
     pub shader_replace: PathBuf,
     /// Extra mods folder (`LARP_MODS_DIR`), searched before `mods` beside vodka.exe.
     pub mods_dir: PathBuf,
-    pub proton_path: PathBuf,
-    pub wine_prefix: PathBuf,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProtonInstall {
-    pub name: String,
-    pub path: PathBuf,
-    pub fsr4_capable: bool,
-    pub recommended: bool,
-    pub warning: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -125,19 +113,10 @@ pub struct LaunchOptions {
     pub dstorage_cache_gb: Option<u64>,
     pub use_mfg_unlocker: bool,
     pub mfg_unlocker: PathBuf,
-    pub fsr4_upgrade: bool,
-    pub radv_transfer_queue: bool,
-    /// Linux: adds `bvh4` to `RADV_DEBUG` (4-wide ray-tracing structures
-    /// instead of RDNA 4's 8-wide ones) to work around GPU page faults
-    /// some RX 9000 setups hit at world load (#14).
-    pub radv_bvh4: bool,
-    pub mouse_raw_thread: bool,
-    pub vkd3d_device_filter: String,
 }
 
 impl Default for LaunchOptions {
     fn default() -> Self {
-        let on_linux = cfg!(target_os = "linux");
         Self {
             console: "series-s".into(),
             resolution: DEFAULT.into(),
@@ -162,7 +141,8 @@ impl Default for LaunchOptions {
             disable_native_mods: false,
             allow_tearing: true,
             vsync: false,
-            async_compute: !on_linux,
+            // Off on Linux: RADV hits DCC/HTILE transition hazards with it.
+            async_compute: !cfg!(target_os = "linux"),
             weather_fix: false,
             gpu_crash_diagnostics: false,
             ds_input: PlayStationInput::Auto,
@@ -171,13 +151,8 @@ impl Default for LaunchOptions {
             ds_lightbar: "dynamic".into(),
             ds_haptics: true,
             dstorage_cache_gb: None,
-            use_mfg_unlocker: !on_linux,
+            use_mfg_unlocker: !cfg!(target_os = "linux"),
             mfg_unlocker: PathBuf::new(),
-            fsr4_upgrade: false,
-            radv_transfer_queue: false,
-            radv_bvh4: false,
-            mouse_raw_thread: true,
-            vkd3d_device_filter: String::new(),
         }
     }
 }
@@ -198,21 +173,7 @@ impl Default for Theme {
     }
 }
 
-/// Use the Windows display language, which may differ from the regional format.
-pub fn system_language() -> Option<String> {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
-        let mut name = [0u16; 85];
-        // SAFETY: the default sort ID is zero. The binding supplies the buffer length.
-        let n = unsafe { LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), Some(&mut name), 0) };
-        if n > 1 {
-            return String::from_utf16(&name[..n as usize - 1]).ok();
-        }
-    }
-    None
-}
-
+pub(crate) use crate::platform::system_language;
 fn default_language() -> String {
     "auto".into()
 }
@@ -229,177 +190,62 @@ pub const SUPPORTED_GAME_LANGUAGES: &[&str] = &[
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Config {
+    #[cfg(target_os = "linux")]
+    pub(crate) linux: crate::platform::Options,
     pub paths: Paths,
     pub launch: LaunchOptions,
     pub theme: Theme,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(rename = "rememberWindowState")]
+    pub remember_window_state: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
+            #[cfg(target_os = "linux")]
+            linux: Default::default(),
             paths: Paths::default(),
             launch: LaunchOptions::default(),
             theme: Theme::default(),
             language: default_language(),
+            remember_window_state: true,
         }
     }
 }
 
 impl Config {
     pub fn initial(base: &Path) -> Self {
-        let from_env = |key| {
-            env::var_os(key)
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-        };
-        let cwd = env::current_dir().ok();
-        let launcher = env::current_exe().ok();
-        let beside = launcher.as_deref().and_then(Path::parent);
-        let home = env::var_os("HOME").map(PathBuf::from);
-        let mut game_candidates: Vec<PathBuf> = [cwd.as_deref(), beside, beside.and_then(Path::parent)]
-            .into_iter()
-            .flatten()
-            .map(Path::to_owned)
-            .collect();
-        if let Some(ref home) = home {
-            game_candidates.push(home.join("Games/Grand Theft Auto VI/game"));
-            game_candidates.push(home.join("Games/GTA VI/game"));
-        }
-        let game_dir = from_env("LARP_GAME_DIR")
-            .or_else(|| {
-                game_candidates
-                    .into_iter()
-                    .find(|dir| dir.join(GAME_EXE).is_file())
-            })
-            .unwrap_or_default();
-        let mut exe_roots: Vec<PathBuf> = [beside, cwd.as_deref(), Some(game_dir.as_path())]
-            .into_iter()
-            .flatten()
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .map(Path::to_owned)
-            .collect();
-        if let Some(dir) = beside {
-            exe_roots.push(dir.join("../../../x86_64-pc-windows-msvc/release"));
-            exe_roots.push(dir.join("../../../../target/x86_64-pc-windows-msvc/release"));
-        }
-        let larp_exe = exe_roots
-            .into_iter()
-            .flat_map(|dir| {
-                [
-                    dir.join("vodka.exe"),
-                    dir.join("bin").join("vodka.exe"),
-                    dir.join("larp.exe"),
-                    dir.join("bin").join("larp.exe"),
-                ]
-            })
-            .find(|file| file.is_file())
-            .unwrap_or_default();
-        let bindings = from_env("LARP_MNK_BINDINGS").unwrap_or_else(|| {
-            let file = game_dir.join("bindings.ini");
-            if file.is_absolute() && file.is_file() {
-                file
-            } else {
-                PathBuf::new()
-            }
-        });
-        let safe_base_data = if cfg!(target_os = "linux") || is_in_source_tree(base) {
-            xdg_data_dir().join("vodka").join("data")
-        } else {
-            base.join("data")
-        };
-        let safe_base_cache = if cfg!(target_os = "linux") || is_in_source_tree(base) {
-            xdg_cache_dir().join("vodka")
-        } else {
-            base.join("cache")
-        };
-        let data_dir = from_env("LARP_DATA_DIR").unwrap_or_else(|| {
-            let packaged = game_dir.join("data");
-            // On Linux, GTA VI ships a read-only `game/data/ttdb/` asset folder;
-            // only reuse `game/data` when VODKA title data (`7952987A`) already lives there.
-            let use_packaged = if cfg!(target_os = "linux") {
-                packaged.is_absolute()
-                    && packaged.join("7952987A").is_dir()
-                    && !is_in_source_tree(&packaged)
-            } else {
-                packaged.is_absolute() && packaged.is_dir() && !is_in_source_tree(&packaged)
-            };
-            if use_packaged {
-                packaged
-            } else {
-                beside
-                    .and_then(|dir| existing_subdir(dir, "data"))
-                    .filter(|p| !cfg!(target_os = "linux") || !is_in_source_tree(p))
-                    .unwrap_or(safe_base_data)
-            }
-        });
-        let cache_dir = from_env("LARP_CACHE_DIR")
-            .or_else(|| {
-                if cfg!(target_os = "linux") {
-                    None
-                } else {
-                    beside.and_then(|dir| existing_subdir(dir, "cache"))
-                }
-            })
-            .unwrap_or(safe_base_cache);
-        let proton_path = if cfg!(target_os = "linux") {
-            from_env("PROTONPATH")
-                .filter(|p| p.join("proton").is_file())
-                .or_else(|| find_proton_installations().into_iter().next().map(|p| p.path))
-                .unwrap_or_default()
-        } else {
-            PathBuf::new()
-        };
-        let wine_prefix = if cfg!(target_os = "linux") {
-            from_env("WINEPREFIX").unwrap_or_else(default_wine_prefix)
-        } else {
-            PathBuf::new()
-        };
-        let mut launch = LaunchOptions::default();
-        #[cfg(target_os = "linux")]
-        {
-            let gpus = crate::hardware::detect_linux_gpus();
-            if let Some(primary) = gpus.first() {
-                let vram_gb = primary.vram_bytes as f64 / (1u64 << 30) as f64;
-                if vram_gb >= 11.0 {
-                    launch.console = "series-x".into();
-                }
-                launch.fsr4_upgrade = primary.is_rdna4();
-                if gpus.len() >= 2 && primary.discrete && !primary.filter_name.is_empty() {
-                    launch.vkd3d_device_filter = primary.filter_name.clone();
-                }
-            }
-        }
-        Self {
-            paths: Paths {
-                game_dir,
-                larp_exe,
-                data_dir,
-                bindings,
-                cache_dir,
-                shader_replace: from_env("LARP_SHADER_REPLACE").unwrap_or_default(),
-                mods_dir: PathBuf::new(),
-                proton_path,
-                wine_prefix,
-            },
-            launch,
-            ..Self::default()
-        }
+        crate::platform::initial(base)
     }
 
-    pub fn load(base: &Path) -> Result<Self> {
+    /// Read saved settings without migrating anything. Updates use this while they
+    /// own settings, and window restoration uses it before bootstrap takes the lock.
+    pub fn read_saved(base: &Path) -> Result<Option<Self>> {
         let path = base.join("launcher-config.json");
         match fs::read(&path) {
             Ok(bytes) => {
                 // serde_json rejects a UTF-8 byte order mark, which Windows editors add.
                 let json = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-                let mut config: Self = serde_json::from_slice(json)
-                    .with_context(|| format!("Reading {}", path.display()))?;
+                serde_json::from_slice(json)
+                    .map(Some)
+                    .with_context(|| format!("Reading {}", path.display()))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error).with_context(|| format!("Opening {}", path.display())),
+        }
+    }
+
+    pub fn load(base: &Path) -> Result<Self> {
+        match Self::read_saved(base)? {
+            Some(mut config) => {
+                #[cfg(target_os = "linux")]
+                crate::platform::Environment::capture().populate(&mut config)?;
                 let beside = env::current_exe()
                     .ok()
                     .and_then(|exe| exe.parent().map(Path::to_owned));
-                let mut dirty = migrate_core_exe(&mut config.paths, beside.as_deref());
+                let mut dirty = crate::platform::migrate_core(&mut config.paths, beside.as_deref());
                 let clamped = config.launch.subrender_workers.clamp(5, 8);
                 if clamped != config.launch.subrender_workers {
                     config.launch.subrender_workers = clamped;
@@ -408,18 +254,6 @@ impl Config {
                 if config.launch.rt != "hardware" {
                     config.launch.rt = "hardware".into();
                     dirty = true;
-                }
-                if cfg!(target_os = "linux") {
-                    if config.paths.proton_path.as_os_str().is_empty()
-                        && let Some(first) = find_proton_installations().into_iter().next()
-                    {
-                        config.paths.proton_path = first.path;
-                        dirty = true;
-                    }
-                    if config.paths.wine_prefix.as_os_str().is_empty() {
-                        config.paths.wine_prefix = default_wine_prefix();
-                        dirty = true;
-                    }
                 }
                 if !SUPPORTED_LANGUAGES.contains(&config.language.as_str()) {
                     config.language = default_language();
@@ -434,19 +268,27 @@ impl Config {
                 }
                 Ok(config)
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::initial(base)),
-            Err(error) => Err(error).with_context(|| format!("Opening {}", path.display())),
+            None => {
+                crate::platform::ready(base)?;
+                Ok(Self::initial(base))
+            },
         }
     }
 
     pub fn save(&self, base: &Path) -> Result<()> {
         self.validate()?;
-        let mut bytes = serde_json::to_vec_pretty(self)?;
+        #[cfg(target_os = "linux")]
+        let saved = &crate::platform::for_storage(self);
+        #[cfg(windows)]
+        let saved = self;
+        let mut bytes = serde_json::to_vec_pretty(saved)?;
         bytes.push(b'\n');
         settings::atomic_write(&base.join("launcher-config.json"), &bytes)
     }
 
     pub fn validate(&self) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        self.linux.overrides()?;
         let options = &self.launch;
         ensure!(
             matches!(options.console.as_str(), "series-x" | "series-s"),
@@ -554,15 +396,10 @@ fn is_in_source_tree(path: &Path) -> bool {
 
 pub fn writable_dir(path: &Path) -> Result<PathBuf> {
     let path = absolute(path)?;
-    let missing_msg = if cfg!(windows) {
-        "This drive does not exist"
-    } else {
-        "Parent folder does not exist"
-    };
     let parent = path
         .ancestors()
         .find(|dir| dir.exists())
-        .context(missing_msg)?;
+        .context("This drive does not exist")?;
     let resolved = parent.canonicalize()?;
     ensure!(resolved.is_dir(), "{} is a file", parent.display());
     ensure!(
@@ -572,14 +409,11 @@ pub fn writable_dir(path: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// `<dir>/<name>` when `dir` is absolute and already holds that folder:
-/// the `data` and `cache` folders of a packaged or portable install.
-fn existing_subdir(dir: &Path, name: &str) -> Option<PathBuf> {
-    let sub = dir.join(name);
-    (sub.is_absolute() && sub.is_dir()).then_some(sub)
-}
-
 pub fn data_dir(path: &Path) -> Result<PathBuf> {
+    ensure!(
+        !path.as_os_str().is_empty(),
+        "Choose the data directory in Settings → Folders first."
+    );
     let dir = writable_dir(path)?;
     writable_dir(&dir.join("7952987A"))?;
     Ok(dir)
@@ -594,18 +428,16 @@ pub fn validate_runner_target(path: &Path) -> Result<()> {
 
 fn check_runner_names(path: &Path, resolved: Option<&Path>) -> Result<()> {
     const LAUNCHER: &str =
-        "That is the launcher itself (vodka-launcher). Select vodka.exe instead.";
+        "That is the launcher itself. Check the VODKA core in Settings → Folders.";
     for candidate in std::iter::once(path).chain(resolved) {
         if let Some(name) = candidate.file_name() {
             ensure!(
                 !name.eq_ignore_ascii_case(GAME_EXE),
-                "Select the VODKA executable (vodka.exe)"
+                "Check the VODKA core in Settings → Folders."
             );
             ensure!(
                 !name.eq_ignore_ascii_case("vodka-launcher.exe")
-                    && !name.eq_ignore_ascii_case("larp-launcher.exe")
-                    && !name.eq_ignore_ascii_case("vodka-launcher")
-                    && !name.eq_ignore_ascii_case("larp-launcher"),
+                    && !name.eq_ignore_ascii_case("larp-launcher.exe"),
                 LAUNCHER
             );
         }
@@ -632,7 +464,7 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-                "Select the VODKA executable (vodka.exe)"
+                "Check the VODKA core in Settings → Folders."
             );
             validate_runner_target(path)?;
         }
@@ -665,25 +497,12 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                 "Select an existing .{ext} file"
             );
         }
-        "protonPath" => {
-            if cfg!(target_os = "linux") {
-                ensure!(
-                    path.as_os_str().is_empty()
-                        || (absolute(path)?.is_dir() && path.join("proton").is_file()),
-                    "Select a Proton directory containing the 'proton' launcher script"
-                );
-            }
-        }
-        "winePrefix" => {
-            if cfg!(target_os = "linux") && !path.as_os_str().is_empty() {
-                writable_dir(path)?;
-            }
-        }
         _ => anyhow::bail!("Unknown path field"),
     }
     Ok(())
 }
 
+#[cfg(any(windows,test))]
 pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
     let is_legacy_name = paths
         .larp_exe
@@ -709,112 +528,6 @@ pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
         }
     }
     false
-}
-
-fn xdg_data_dir() -> PathBuf {
-    env::var_os("XDG_DATA_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-}
-
-fn xdg_cache_dir() -> PathBuf {
-    env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-}
-
-pub fn default_wine_prefix() -> PathBuf {
-    let data = xdg_data_dir();
-    let existing_larp = data.join("larp").join("pfx");
-    if existing_larp.join("pfx").join("system.reg").is_file()
-        || existing_larp.join("system.reg").is_file()
-    {
-        return existing_larp;
-    }
-    data.join("vodka").join("pfx")
-}
-
-fn parse_ge_proton_version(name: &str) -> Option<(u32, u32)> {
-    let rest = name
-        .strip_prefix("GE-Proton")
-        .or_else(|| name.strip_prefix("ge-proton"))?;
-    let mut parts = rest.split('-');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    Some((major, minor))
-}
-
-#[cfg(target_os = "linux")]
-pub fn find_proton_installations() -> Vec<ProtonInstall> {
-    let mut roots = Vec::new();
-    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
-        roots.push(home.join(".local/share/Steam/compatibilitytools.d"));
-        roots.push(home.join(".steam/root/compatibilitytools.d"));
-        roots.push(home.join(".steam/steam/compatibilitytools.d"));
-        roots.push(home.join(".local/share/Steam/steamapps/common"));
-    }
-    roots.push(PathBuf::from("/usr/share/steam/compatibilitytools.d"));
-
-    let mut seen = std::collections::HashSet::new();
-    let mut found = Vec::new();
-    for root in roots {
-        let Ok(entries) = fs::read_dir(&root) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() || !path.join("proton").is_file() {
-                continue;
-            }
-            let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            if !seen.insert(canonical) {
-                continue;
-            }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let script = fs::read_to_string(path.join("proton")).unwrap_or_default();
-            let fsr4_capable = script.contains("PROTON_FSR4_UPGRADE");
-            let ge_ver = parse_ge_proton_version(&name);
-            let mut warning = None;
-            let mut recommended = false;
-            if let Some((maj, min)) = ge_ver {
-                if (maj, min) < (11, 16) {
-                    warning = Some(format!(
-                        "{name} is older than GE-Proton11-16 and has known vkd3d-proton shader translation crashes (exit code 3) with GTA VI; upgrade to GE-Proton11-16 or newer."
-                    ));
-                } else if fsr4_capable {
-                    recommended = true;
-                }
-            } else if name.to_ascii_lowercase().contains("cachyos") && !fsr4_capable {
-                warning = Some("This Proton build does not advertise PROTON_FSR4_UPGRADE.".into());
-            }
-            found.push(ProtonInstall {
-                name,
-                path,
-                fsr4_capable,
-                recommended,
-                warning,
-            });
-        }
-    }
-
-    found.sort_by(|a, b| {
-        b.recommended
-            .cmp(&a.recommended)
-            .then_with(|| b.fsr4_capable.cmp(&a.fsr4_capable))
-            .then_with(|| b.warning.is_none().cmp(&a.warning.is_none()))
-            .then_with(|| parse_ge_proton_version(&b.name).cmp(&parse_ge_proton_version(&a.name)))
-            .then_with(|| b.name.cmp(&a.name))
-    });
-    found
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn find_proton_installations() -> Vec<ProtonInstall> {
-    Vec::new()
 }
 
 #[cfg(test)]
@@ -986,28 +699,7 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_initial_uses_xdg_cache_and_data_outside_config() {
-        let dir = tempfile::tempdir().unwrap();
-        let config = Config::initial(dir.path());
-        assert!(
-            !config.paths.cache_dir.starts_with(dir.path()),
-            "cache_dir should default to XDG cache, not config dir: {}",
-            config.paths.cache_dir.display()
-        );
-        assert!(
-            !config.paths.data_dir.starts_with(dir.path()),
-            "data_dir should default to XDG data, not config dir: {}",
-            config.paths.data_dir.display()
-        );
-        assert!(
-            !config.paths.data_dir.ends_with("game/data"),
-            "data_dir must not collide with GTA VI game/data/ttdb assets: {}",
-            config.paths.data_dir.display()
-        );
-    }
-
+    #[cfg(windows)]
     #[test]
     fn existing_subdir_finds_portable_folders_only_when_present() {
         let install = tempfile::tempdir().unwrap();
@@ -1015,17 +707,17 @@ mod tests {
         fs::write(install.path().join("data"), b"").unwrap();
 
         assert_eq!(
-            existing_subdir(install.path(), "cache"),
+            crate::platform::existing_subdir(install.path(), "cache"),
             Some(install.path().join("cache"))
         );
         assert_eq!(
-            existing_subdir(install.path(), "data"),
+            crate::platform::existing_subdir(install.path(), "data"),
             None,
             "a file is not a folder"
         );
-        assert_eq!(existing_subdir(install.path(), "missing"), None);
+        assert_eq!(crate::platform::existing_subdir(install.path(), "missing"), None);
         assert_eq!(
-            existing_subdir(Path::new(""), "src"),
+            crate::platform::existing_subdir(Path::new(""), "src"),
             None,
             "an unset directory never resolves against the working directory"
         );

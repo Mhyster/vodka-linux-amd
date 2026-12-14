@@ -120,7 +120,7 @@ command -v kbuildsycoca6 >/dev/null 2>&1 && QT_QPA_PLATFORM=offscreen kbuildsyco
 
 if [[ "$SKIP_SETUP" -eq 0 ]]; then
   printf '==> Verifying Proton prefix (Win11 AppDefault + native d3dcompiler_47.dll)...\n'
-  "$INSTALL_DIR/linux/setup.sh" || printf 'note: run %s/linux/setup.sh once GE-Proton11-16+ and umu-launcher are installed.\n' "$INSTALL_DIR"
+  "$INSTALL_DIR/linux/setup.sh" || printf 'note: once GE-Proton11-16+ and umu-launcher are installed, run %s/linux/setup.sh --install-compiler\n' "$INSTALL_DIR"
 fi
 
 printf '\nInstalled "%s"!\n' "$APP_NAME"

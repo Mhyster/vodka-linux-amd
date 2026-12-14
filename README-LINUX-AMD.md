@@ -1,10 +1,12 @@
-# VODKA v0.7.1 — Linux + AMD Radeon Edition (RDNA 2 / 3 / 4 · Mesa RADV)
+# VODKA v0.7.3 — Linux + AMD Radeon Edition (RDNA 2 / 3 / 4 · Mesa RADV)
 
-Native Linux + AMD Radeon port of [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (synced with **v0.7.1**), built and verified for **AMD Radeon RX 9070 XT (RDNA 4 / GFX1201, 16 GB VRAM)** and universally tuned for **RDNA 2 (RX 6000), RDNA 3 (RX 7000), and RDNA 4 (RX 9000)** GPUs running **Mesa RADV + GE-Proton11-16+ + `umu-run`**.
+Native Linux + AMD Radeon port of [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (synced with **v0.7.3**), built and verified for **AMD Radeon RX 9070 XT (RDNA 4 / GFX1201, 16 GB VRAM)** and universally tuned for **RDNA 2 (RX 6000), RDNA 3 (RX 7000), and RDNA 4 (RX 9000)** GPUs running **Mesa RADV + GE-Proton11-16+ + `umu-run`**.
 
 **This repository and its release archive contain no game files, game assets, saves, caches, or proprietary SDK binaries.** Supply your own copy of the Xbox Series title and install verified runtimes (`SDL3`, `AMD FidelityFX FSR`, `Intel XeSS`) directly inside the launcher's **Runtimes** tab.
 
 ## Highlights
+
+**v0.7.3 merge:** the launcher and `linux/` scripts are now upstream's native Linux ones (see [linux/README.md](linux/README.md)), with the Radeon defaults below applied by `linux/run.sh`. GUI toggles for them are under **Linux setup → Radeon (RADV)**.
 
 - **Synced with Upstream VODKA v0.7.1**:
   - **RDNA 2 / RDNA 3 visual & stability fixes**: Conservative lighting math (fixes blown-out/flickering RT lighting on RX 6000/7000), RX 6000 car-glass workaround, 32-lane particle fix, water reflection & 3D texture fixes, Wave64 facial animation shader, and `ALLOW_COMPACTION` for AMD RT acceleration structures.
@@ -62,8 +64,8 @@ cd vodka-linux-amd
 ### Option C — CLI Launch
 
 ```bash
-./linux/setup.sh
-./linux/run.sh --execute "/path/to/Grand Theft Auto VI/game/game_scarlett_master.exe"
+./linux/setup.sh --install-compiler   # once; downloads Microsoft's d3dcompiler_47.dll
+./linux/run.sh "/path/to/Grand Theft Auto VI/game/game_scarlett_master.exe"
 ```
 
 ## Useful In-Game Hotkeys
