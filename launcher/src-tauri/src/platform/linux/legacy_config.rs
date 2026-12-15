@@ -99,6 +99,50 @@ fn parse_legacy_settings(bytes: &[u8], mut config: Config) -> Result<Config> {
     Ok(config)
 }
 
+/// The Linux/AMD port's own launcher (v0.7.1 and earlier) kept its Proton
+/// folder and prefix under `paths` and its Radeon switches under `launch`,
+/// keys this launcher does not read. Carry them over, so an upgrade keeps
+/// the same Wine prefix and crash workarounds. Only folders that are still
+/// there are taken; anything else falls back to this launcher's defaults.
+fn adopt_port_settings(bytes: &[u8], c: &mut Config, data_home: &Path) {
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return;
+    };
+    let path = |key: &str| {
+        json.pointer(&format!("/paths/{key}"))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty() && !s.contains(['\0', '\n', '\r']))
+            .map(PathBuf::from)
+    };
+    let switch = |key: &str| {
+        json.pointer(&format!("/launch/{key}"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
+    let linux = &mut c.linux;
+    if linux.proton.as_os_str().is_empty() {
+        if let Some(proton) = path("protonPath").filter(|p| p.join("proton").is_file()) {
+            linux.proton = proton;
+        }
+    }
+    if linux.proton_prefix.as_os_str().is_empty() {
+        // With none saved, the port used the larp prefix if it held one,
+        // else vodka/pfx.
+        let holds_prefix =
+            |p: &Path| p.join("pfx/system.reg").is_file() || p.join("system.reg").is_file();
+        let prefix = path("winePrefix").or_else(|| {
+            [data_home.join("larp/pfx"), data_home.join("vodka/pfx")]
+                .into_iter()
+                .find(|p| holds_prefix(p))
+        });
+        if let Some(prefix) = prefix.filter(|p| p.is_dir()) {
+            linux.proton_prefix = prefix;
+        }
+    }
+    linux.radv_bvh4 |= switch("radvBvh4");
+    linux.radv_transfer_queue |= switch("radvTransferQueue");
+}
+
 pub(crate) fn candidate(base: &Path) -> Result<Option<PathBuf>> {
     if let Some(saved) = Config::read_saved(base)? {
         saved
@@ -131,8 +175,10 @@ pub(crate) fn prior(base: &Path) -> Result<Option<Config>> {
             defaults.linux.game_file.clear();
             parse_legacy_settings(&bytes, defaults)?
         } else {
-            let c: Config = serde_json::from_slice(&bytes)?;
+            let mut c: Config = serde_json::from_slice(&bytes)?;
             c.validate()?;
+            let data_home = Environment::capture().xdg("XDG_DATA_HOME", ".local/share")?;
+            adopt_port_settings(&bytes, &mut c, &data_home);
             c
         };
         let env = Environment::capture();
@@ -195,5 +241,65 @@ mod tests {
         ] {
             assert!(parse_legacy_settings(bad.as_bytes(), Config::default()).is_err());
         }
+    }
+
+    #[test]
+    fn port_settings_keep_proton_prefix_and_radeon_switches() {
+        let root = std::env::temp_dir().join(format!("vodka-port-import-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let proton = root.join("GE-Proton11-17");
+        let larp = root.join("larp/pfx");
+        let custom = root.join("custom");
+        fs::create_dir_all(&proton).unwrap();
+        fs::write(proton.join("proton"), "").unwrap();
+        fs::create_dir_all(larp.join("pfx")).unwrap();
+        fs::write(larp.join("pfx/system.reg"), "").unwrap();
+        fs::create_dir_all(&custom).unwrap();
+        let saved = |paths: serde_json::Value, launch: serde_json::Value| {
+            serde_json::to_vec(&serde_json::json!({ "paths": paths, "launch": launch })).unwrap()
+        };
+
+        // Explicit paths and switches from the port's launcher are kept.
+        let mut c = Config::default();
+        adopt_port_settings(
+            &saved(
+                serde_json::json!({ "protonPath": proton, "winePrefix": custom }),
+                serde_json::json!({ "radvBvh4": true, "radvTransferQueue": false }),
+            ),
+            &mut c,
+            &root,
+        );
+        assert_eq!(c.linux.proton, proton);
+        assert_eq!(c.linux.proton_prefix, custom);
+        assert!(c.linux.radv_bvh4);
+        assert!(!c.linux.radv_transfer_queue);
+
+        // None saved: the port's default prefix, when it holds one.
+        let mut c = Config::default();
+        adopt_port_settings(
+            &saved(serde_json::json!({ "protonPath": "" }), serde_json::json!({})),
+            &mut c,
+            &root,
+        );
+        assert_eq!(c.linux.proton_prefix, larp);
+        assert!(c.linux.proton.as_os_str().is_empty());
+        assert!(!c.linux.radv_bvh4);
+
+        // Folders that are gone, and files of other launchers, change nothing.
+        let gone = root.join("gone");
+        let empty = root.join("empty");
+        let mut c = Config::default();
+        adopt_port_settings(
+            &saved(
+                serde_json::json!({ "protonPath": gone, "winePrefix": gone }),
+                serde_json::json!({}),
+            ),
+            &mut c,
+            &empty,
+        );
+        adopt_port_settings(b"{}", &mut c, &empty);
+        adopt_port_settings(b"[", &mut c, &empty);
+        assert_eq!(c.linux, Config::default().linux);
+        let _ = fs::remove_dir_all(&root);
     }
 }

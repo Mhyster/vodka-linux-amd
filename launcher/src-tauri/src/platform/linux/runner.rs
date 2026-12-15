@@ -43,6 +43,11 @@ pub(crate) struct Options {
     pub automatic: std::collections::BTreeMap<String, PathBuf>,
     /// Only setting identifiers listed below. Missing means inherit.
     pub pins: Values,
+    /// Radeon driver workarounds, off unless a crash calls for them:
+    /// `LARP_RADV_BVH4` (RDNA 4 world-load device loss) and
+    /// `LARP_RADV_TRANSFER_QUEUE` (RADV's experimental SDMA copies).
+    pub radv_bvh4: bool,
+    pub radv_transfer_queue: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -56,6 +61,8 @@ impl Default for Options {
             game_file: Default::default(),
             automatic: Default::default(),
             pins: Values::from([("frame_generation".into(), "off".into())]),
+            radv_bvh4: false,
+            radv_transfer_queue: false,
         }
     }
 }
@@ -180,6 +187,15 @@ impl LaunchContext {
         env.0.insert("WINEPREFIX".into(), prefix.into());
         for (key, value) in opts.overrides()? {
             env.0.insert(key.into(), value.into());
+        }
+        // Off leaves an inherited value alone; run.sh applies these.
+        for (on, key) in [
+            (opts.radv_bvh4, "LARP_RADV_BVH4"),
+            (opts.radv_transfer_queue, "LARP_RADV_TRANSFER_QUEUE"),
+        ] {
+            if on {
+                env.0.insert(key.into(), "1".into());
+            }
         }
         env.resolve_state(&mut c.paths)?;
         env.0

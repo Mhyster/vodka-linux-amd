@@ -16,6 +16,12 @@ export const runnerLabels = {
 export type RunnerPath = keyof typeof runnerLabels
 export const pinKeys = ['frame_rate', 'display_mode', 'upscaler', 'upscaler_mode', 'frame_generation'] as const
 export type Pin = typeof pinKeys[number]
+/** Radeon driver workarounds (Linux setup): off unless a crash calls for them. */
+export const radeonLabels = {
+  radvBvh4: 'RDNA 4 BVH4 compatibility',
+  radvTransferQueue: 'RADV transfer queue',
+}
+export type RadeonSwitch = keyof typeof radeonLabels
 
 export function runnerBlocked(): boolean {
   return !!state.setupBusy || isBusyProcess() || state.stopping || state.runtimeBusy || state.updateInstalling || !!state.boot?.platform?.importPath
@@ -118,6 +124,12 @@ export function renderRunnerSetup(): string {
     <details id="runner-paths"${options.runner === 'wine' || requiredSetupFailure() ? ' open' : ''}>
       <summary>${tx('Runner paths')}</summary>
       ${paths.map(key => runnerPath(key, options)).join('')}
+    </details>
+    <details id="runner-radeon"${options.radvBvh4 || options.radvTransferQueue ? ' open' : ''}>
+      <summary>${tx('Radeon driver workarounds')}</summary>
+      <p class="setting-desc">${tx('Leave both Off. Turn on BVH4 compatibility only if an RX 9000 card crashes with 0x887A0005 when the world loads; ray tracing gets a little slower. The transfer queue is experimental and can cost stability.')}</p>
+      ${(Object.keys(radeonLabels) as RadeonSwitch[]).map(key =>
+        selectField(key, radeonLabels[key], options[key] ? 'on' : 'off', ['off', 'on'])).join('')}
     </details>
     <p class="runtime-detail" id="runner-hint"></p>
     <div class="runtime-actions">

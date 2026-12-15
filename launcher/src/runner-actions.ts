@@ -13,7 +13,7 @@ import { state } from './state'
 import type { Bootstrap, LinuxOptions } from './types'
 import { esc } from './ui'
 import { views } from './views'
-import { runnerLabels, runnerBlocked, setupReport, pinKeys, type Pin, type RunnerPath } from './runner-settings'
+import { runnerLabels, radeonLabels, runnerBlocked, setupReport, pinKeys, type Pin, type RadeonSwitch, type RunnerPath } from './runner-settings'
 import { tx } from './render'
 
 // Path changes fire on blur, before the destination button receives its
@@ -26,7 +26,9 @@ function restoreRunnerField(key: string): void {
   const options = state.config.linux
   if (!field || !options) return
   field.value = pinKeys.includes(key as Pin) ? options.pins[key as Pin] ?? ''
-    : key === 'runner' ? options.runner : options[key as RunnerPath]
+    : key === 'runner' ? options.runner
+      : Object.hasOwn(radeonLabels, key) ? (options[key as RadeonSwitch] ? 'on' : 'off')
+        : options[key as RunnerPath]
 }
 
 export function editRunner(key: string, value: string): Promise<void> {
@@ -66,6 +68,8 @@ async function commitRunner(key: string, value: string): Promise<void> {
     } else if (pin) {
       if (value) next.pins[key as Pin] = value
       else delete next.pins[key as Pin]
+    } else if (Object.hasOwn(radeonLabels, key) && (value === 'on' || value === 'off')) {
+      next[key as RadeonSwitch] = value === 'on'
     } else return
     await saveConfig(pin ? 'Launch overrides' : 'Runner', { key: 'linux', value: next })
     saved = true
