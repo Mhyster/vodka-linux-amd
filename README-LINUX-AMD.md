@@ -2,6 +2,8 @@
 
 Native Linux + AMD Radeon edition of [skuza-oss/vodka](https://github.com/skuza-oss/vodka) (synced with **v0.7.5**), built and verified on **AMD Radeon RX 9070 XT (RDNA 4 / GFX1201, 16 GB VRAM)** and tuned for **RDNA 2 (RX 6000), RDNA 3 (RX 7000), and RDNA 4 (RX 9000)** GPUs running **Mesa RADV + GE-Proton11-16+ + `umu-run`**.
 
+> **On Windows?** You don't need this fork: install upstream VODKA with its one-click `VODKA-Setup.exe` from **[skuza-oss/vodka releases](https://github.com/skuza-oss/vodka/releases/latest)**. This repository only ships Linux builds.
+
 **This repository and its release archive contain no game files, game assets, saves, caches, or proprietary SDK binaries.** Supply your own copy of the Xbox Series title and install verified runtimes (`SDL3`, `AMD FidelityFX FSR`, `Intel XeSS`) inside the launcher.
 
 ## Highlights

@@ -1,6 +1,8 @@
 # VODKA (Linux + AMD Radeon Edition)
 
-> **Linux + AMD Radeon (RDNA 2 / 3 / 4 · Mesa RADV · GE-Proton) Fork** — Synced with upstream **[skuza-oss/vodka](https://github.com/skuza-oss/vodka) v0.7.0**. Includes a native Linux GTK3/WebKit2GTK launcher (with Mods page, First-Person FOV, DualSense Auto/Native/SDL selector, and Full/Balanced/Fast shader prep), universal RDNA 2/3/4 defaults (FSR 3.1 on RX 6000/7000, native FP8 FSR 4.1.1 on RX 9000) + FSR 2× Frame Gen, v0.7.0 AMD Radeon/RT shadow/Ultra GI fixes, background saves, and the RADV open-mouth facial fix (`0aa7934094794dbf`).
+> **Linux + AMD Radeon (RDNA 2 / 3 / 4 · Mesa RADV · GE-Proton) Fork** — Synced with upstream **[skuza-oss/vodka](https://github.com/skuza-oss/vodka) v0.7.5**. Native Linux launcher, AMD/RADV defaults (FSR 4 on RX 9000), VRAM leak fix and AMD ray-tracing startup guard. **[Download the latest Linux release](https://github.com/Mhyster/vodka-linux-amd/releases/latest)**.
+>
+> **On Windows?** You don't need this fork: install upstream VODKA with its one-click `VODKA-Setup.exe` from **[skuza-oss/vodka releases](https://github.com/skuza-oss/vodka/releases/latest)**. This repository only ships Linux builds.
 >
 > **See [`README-LINUX-AMD.md`](README-LINUX-AMD.md)** for Linux + AMD installation and quick-start instructions.
 
