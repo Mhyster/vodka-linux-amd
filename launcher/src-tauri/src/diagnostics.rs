@@ -14,8 +14,9 @@ use std::{collections::VecDeque, fmt::Write, path::Path};
 use tauri::{State, async_runtime};
 
 // The repository disables blank issues. Use the bug form's actual field IDs.
+// This Linux/AMD port takes its own reports (same bug form as upstream).
 pub(crate) const ISSUE_URL: &str = concat!(
-    "https://github.com/skuza-oss/vodka/issues/new?template=bug_report.yml",
+    "https://github.com/Mhyster/vodka-linux-amd/issues/new?template=bug_report.yml",
     "&title=The%20game%20closed%20unexpectedly",
     "&what=The%20game%20closed%20unexpectedly.%20See%20diagnostics%20below.",
     "&logs=Review%20and%20paste%20the%20copied%20diagnostics%20here."

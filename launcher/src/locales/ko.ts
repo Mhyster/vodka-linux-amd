@@ -670,6 +670,8 @@ export default {
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only VODKA's shipped shaders remain.": "shader-replace 폴더에 알 수 없는 파일이 {0}개 더 있습니다. VODKA에 포함된 셰이더만 남도록 정리하세요.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs from other forks (Victory, LarpCity, etc.) causes missing pipelines and a black 3D world.": "shader-replace 폴더에서 알 수 없는 파일 {0}개를 발견했습니다(외부 .dxil 파일 {1}개 포함). Victory, LarpCity 등 다른 버전의 셰이더 팩을 섞어 쓰면 일부 파이프라인이 누락되고 게임 화면이 검게 나옵니다.",
   "Frame generation": "프레임 생성",
+  "Frame generation interface": "프레임 생성 UI",
+  "Keeps the HUD sharp with XeSS or DLSS frame generation.": "XeSS 또는 DLSS 프레임 생성 시 HUD를 선명하게 유지합니다.",
   "Frame generation unlocker": "프레임 생성 잠금 해제 도구",
   "Frame generator": "프레임 생성기",
   "Frame rate": "프레임 속도",

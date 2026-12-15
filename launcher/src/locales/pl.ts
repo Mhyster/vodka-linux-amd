@@ -645,6 +645,8 @@ export default {
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only VODKA's shipped shaders remain.": "Nierozpoznane dodatkowe pliki w folderze shader-replace: {0}. Usuń je, aby zostały tylko shadery dołączone do VODKA.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs from other forks (Victory, LarpCity, etc.) causes missing pipelines and a black 3D world.": "Nierozpoznane pliki w folderze shader-replace: {0} (w tym obce pliki .dxil: {1}). Mieszanie pakietów shaderów z różnych wersji (Victory, LarpCity itp.) powoduje brak potoków renderowania i czarny obraz świata 3D.",
   "Frame generation": "Generowanie klatek",
+  "Frame generation interface": "Interfejs generowania klatek",
+  "Keeps the HUD sharp with XeSS or DLSS frame generation.": "Zachowuje ostrość interfejsu przy generowaniu klatek XeSS lub DLSS.",
   "Frame generation unlocker": "Odblokowanie generowania klatek",
   "Frame generator": "Generator klatek",
   "Frame rate": "Liczba klatek na sekundę",

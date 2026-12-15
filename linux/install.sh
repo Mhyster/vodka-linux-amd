@@ -56,7 +56,13 @@ if [[ "$HAS_PREBUILT" -eq 0 && "$SKIP_BUILD" -eq 0 ]]; then
   fi
 
   printf '==> Building native Linux launcher binary (Tauri 2 / GTK3 / WebKit2GTK)...\n'
-  cargo build --release --manifest-path "$ROOT_DIR/launcher/src-tauri/Cargo.toml"
+  # Keep this machine's paths out of the launcher binary (as in build.sh).
+  LAUNCHER_RUSTFLAGS="${RUSTFLAGS:-}"
+  CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+  if [[ "$ROOT_DIR$CARGO_HOME_DIR" != *[[:space:]]* ]]; then
+    LAUNCHER_RUSTFLAGS+=" --remap-path-prefix=$ROOT_DIR=/vodka --remap-path-prefix=$CARGO_HOME_DIR=/cargo"
+  fi
+  RUSTFLAGS="$LAUNCHER_RUSTFLAGS" cargo build --release --manifest-path "$ROOT_DIR/launcher/src-tauri/Cargo.toml"
 fi
 
 if [[ "$HAS_PREBUILT" -eq 1 ]]; then

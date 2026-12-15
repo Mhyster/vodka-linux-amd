@@ -9,8 +9,8 @@ Native Linux + AMD Radeon edition of [skuza-oss/vodka](https://github.com/skuza-
 - **Synced with Upstream VODKA v0.7.5** (includes v0.7.2 + v0.7.3 + v0.7.4 + v0.7.5):
   - **Direct shader resource bindings (`v0.7.2`)** + **2× faster BCPack decompression (`fast-bcpack`, `v0.7.3`)** + **16 MiB GPU detile scratch pool** + **demand-driven CPU scheduling** + **scoped GPU card-copy barriers (`v0.7.4`)** + **8C/16T audio & `prep_ms` fix** + **rain VAD-lock fix & Rain Fix toggle** + **unified cross-platform Tauri launcher** (Save Backup/Import, Settings Search, Crash Recovery, 1-click shader compiler & Reflex 2 Frame Warp runtime installers, 12 languages).
 - **Linux + AMD Radeon Enhancements (not yet in upstream v0.7.5)**:
-  - **RADV / Wine 3–4 GB VRAM leak fix** ([PR #2375](https://github.com/skuza-oss/vodka/pull/2375), fixes #13): Retires D3D12 command allocators after 600 resets (at most 1 per frame, `LARP_ALLOCATOR_RESETS`) so RADV releases write-combined command-buffer VRAM instead of growing indefinitely over long sessions.
-  - **AMD startup ray-tracing hang guard** ([PR #3063](https://github.com/skuza-oss/vodka/pull/3063), addresses #14): Holds back the first 60 tracing frames on world load (`LARP_RT_HOLD_FRAMES=60` on AMD) to prevent `0x887A0005` GPU hangs without paying RDNA 4 BVH4 runtime overhead (opt-in `LARP_RADV_BVH4=1` still available if needed).
+  - **RADV / Wine 3–4 GB VRAM leak fix** (open upstream [PR #2375](https://github.com/skuza-oss/vodka/pull/2375); a #13 reporter confirmed it stopped the growth): Retires D3D12 command allocators after 600 resets (at most 1 per frame, `LARP_ALLOCATOR_RESETS`) so RADV releases write-combined command-buffer VRAM instead of growing indefinitely over long sessions.
+  - **AMD startup ray-tracing hang guard** ([PR #3063](https://github.com/skuza-oss/vodka/pull/3063), addresses #14): Holds back the first 60 tracing frames on world load (`LARP_RT_HOLD_FRAMES=60` on AMD) a workaround aimed at the world-entry `0x887A0005` device loss, without the RDNA 4 BVH4 runtime cost. Long-run confirmation is still pending on #14; if a launch still crashes, `LARP_RADV_BVH4=1` remains the fallback.
   - **Wine VRAM headroom guard & right-sized mip cache**: Reserves 384–1024 MiB VRAM headroom under Wine (`LARP_CARD_RESERVE_MB` / `LARP_CARD_BUDGET_MB`) and tunes `LARP_KEPT_MIPS_MB` (`1024` on 16 GB, `2048` on ≥ 20 GB).
   - **Out-of-the-box AMD / Linux defaults in `linux/run.sh`** (automatically active for both GUI launcher and CLI): `AMD_VULKAN_ICD=RADV`, automatic discrete Radeon GPU pinning (`VKD3D_FILTER_DEVICE_NAME`), smart RDNA 4-only `PROTON_FSR4_UPGRADE=1` (keeping RDNA 2/3 safe!), `LARP_ASYNC_COMPUTE=0`, `RADV_EXPERIMENTAL=transfer_queue` Off by default, `LARP_MOUSE_RAW_THREAD=1` default (credit [@celiy](https://github.com/Mhyster/vodka-linux-amd/pull/9), fixes #2), `systemd-inhibit` idle/sleep guard during gameplay (fixes #6), sibling FidelityFX DLL preloader (`LARP_FSR_PATH` works cleanly under Wine for FSR 4.1.1 / 3.1.5 + FSR FG 4.0.1 → 3.1.6 fallback), fixed XeSS 2× FG + HUD-apart option (`frame_generation_ui`, #5), and 16× anisotropic filtering default (`LARP_ANISO_MIN=16`).
 
@@ -55,9 +55,11 @@ cd vodka-linux-amd
 ### Option C — CLI Launch
 
 ```bash
-./linux/setup.sh
-./linux/run.sh --execute "/path/to/Grand Theft Auto VI/game/game_scarlett_master.exe"
+./linux/setup.sh --install-compiler   # once: adds the verified d3dcompiler_47.dll (without it interiors render with broken lighting)
+./linux/run.sh "/path/to/Grand Theft Auto VI/game/game_scarlett_master.exe"
 ```
+
+`./linux/setup.sh` alone only checks the setup. `./linux/run.sh --print-env …` previews the command without starting anything; options for VODKA itself go after `--` (see `linux/README.md`).
 
 ## Useful In-Game Hotkeys
 

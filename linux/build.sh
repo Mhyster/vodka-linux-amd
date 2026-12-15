@@ -60,6 +60,17 @@ fi
 export DXC="$DXC_BIN"
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$TOOLCHAIN_DEFAULT}"
 export RUSTFLAGS="${RUSTFLAGS:--C target-cpu=x86-64-v3}"
+# Keep this machine's paths (home folder, user name) out of the shipped
+# binaries: Rust panic locations name /vodka and /cargo instead, and the
+# bundled C libraries' __FILE__ strings name /vodka. Paths with whitespace
+# cannot go through RUSTFLAGS, so those are left as they are.
+CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
+if [[ "$REPO_ROOT$CARGO_HOME_DIR" != *[[:space:]]* ]]; then
+  RUSTFLAGS+=" --remap-path-prefix=$REPO_ROOT=/vodka --remap-path-prefix=$CARGO_HOME_DIR=/cargo"
+  export CFLAGS="${CFLAGS:+$CFLAGS }/clang:-ffile-prefix-map=$REPO_ROOT=/vodka"
+else
+  printf 'note: build path contains whitespace; local paths stay in the binaries.\n' >&2
+fi
 
 if ! rustup target list --installed --toolchain "$RUSTUP_TOOLCHAIN" 2>/dev/null | grep -qx 'x86_64-pc-windows-msvc'; then
   printf 'error: Rust %s target x86_64-pc-windows-msvc is not installed.\n' "$RUSTUP_TOOLCHAIN" >&2

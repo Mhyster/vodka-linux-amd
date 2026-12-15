@@ -70,6 +70,20 @@ if (( FORBIDDEN > 0 )); then
   printf 'error: forbidden .dll or .rpf files found in release staging dir\n' >&2
   exit 1
 fi
+# Never ship this machine's paths (home folder, user name): build with
+# linux/build.sh and linux/install.sh, which remap them.
+# (One path stays on purpose: larp-core's policy names the source tree it was
+# built from, so game data is never written inside it.)
+for bin in "$STAGE_DIR/vodka.exe" "$STAGE_DIR/vodka-launcher"; do
+  LEAKS="$( (grep -a -o -F "$HOME/" "$bin" | wc -l) || true)"
+  POLICY="$( (grep -a -o -F "$REPO_ROOT/crates/larp-core" "$bin" | wc -l) || true)"
+  LEAKS=$(( LEAKS - POLICY ))
+  if (( LEAKS > 0 )); then
+    printf 'error: %s contains %s copies of local paths under %s; rebuild with linux/build.sh / linux/install.sh\n' \
+      "$(basename "$bin")" "$LEAKS" "$HOME" >&2
+    exit 1
+  fi
+done
 
 tar -czf "$TARBALL" -C "$DIST_DIR" "$PKG_NAME"
 (cd "$DIST_DIR" && sha256sum "${PKG_NAME}.tar.gz" > "$CHECKSUMS")

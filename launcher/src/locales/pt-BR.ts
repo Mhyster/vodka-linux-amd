@@ -645,6 +645,8 @@ export default {
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only VODKA's shipped shaders remain.": "Arquivos extras não reconhecidos em shader-replace: {0}. Remova-os para manter apenas os shaders que vêm com o VODKA.",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs from other forks (Victory, LarpCity, etc.) causes missing pipelines and a black 3D world.": "Arquivos não reconhecidos em shader-replace: {0} (incluindo {1} .dxil de terceiros). Misturar pacotes de shaders de outras versões do projeto (Victory, LarpCity etc.) faz com que faltem pipelines e o mundo 3D fique preto.",
   "Frame generation": "Geração de quadros",
+  "Frame generation interface": "Interface da geração de quadros",
+  "Keeps the HUD sharp with XeSS or DLSS frame generation.": "Mantém a interface nítida com a geração de quadros do XeSS ou DLSS.",
   "Frame generation unlocker": "Desbloqueador de geração de quadros",
   "Frame generator": "Gerador de quadros",
   "Frame rate": "Taxa de quadros",

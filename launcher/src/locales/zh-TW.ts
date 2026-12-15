@@ -678,6 +678,8 @@ export default {
   "Found {0} unrecognized extra file(s) in shader-replace. Clean them so only VODKA's shipped shaders remain.": "在 shader-replace 中發現 {0} 個無法辨識的額外檔案。請清除這些檔案，只保留 VODKA 內附的著色器。",
   "Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs from other forks (Victory, LarpCity, etc.) causes missing pipelines and a black 3D world.": "在 shader-replace 中發現 {0} 個無法辨識的檔案，其中有 {1} 個外來的 .dxil 檔案。混用 Victory、LarpCity 等其他版本的著色器套件會導致算繪管線缺失，遊戲場景全黑。",
   "Frame generation": "影格生成",
+  "Frame generation interface": "影格生成介面",
+  "Keeps the HUD sharp with XeSS or DLSS frame generation.": "使用 XeSS 或 DLSS 影格生成時保持介面清晰。",
   "Frame generation unlocker": "影格生成解鎖工具",
   "Frame generator": "影格生成技術",
   "Frame rate": "影格率",
