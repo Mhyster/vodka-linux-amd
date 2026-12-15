@@ -119,8 +119,8 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 command -v kbuildsycoca6 >/dev/null 2>&1 && QT_QPA_PLATFORM=offscreen kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 
 if [[ "$SKIP_SETUP" -eq 0 ]]; then
-  printf '==> Verifying Proton prefix (Win11 AppDefault + native d3dcompiler_47.dll)...\n'
-  "$INSTALL_DIR/linux/setup.sh" || printf 'note: run %s/linux/setup.sh once GE-Proton11-16+ and umu-launcher are installed.\n' "$INSTALL_DIR"
+  printf '==> Checking Proton / shader compiler setup...\n'
+  "$INSTALL_DIR/linux/setup.sh" --check || printf 'note: run %s/linux/setup.sh --install-compiler or use System -> Check setup in the launcher.\n' "$INSTALL_DIR"
 fi
 
 printf '\nInstalled "%s"!\n' "$APP_NAME"

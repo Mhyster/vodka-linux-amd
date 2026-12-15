@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
 
+pub mod mip_limits;
+
 /// What a wait returns when its time is up first.
 const TIMEOUT: HRESULT = S_FALSE;
 /// The frame-origin event: the one that starts frames and makes tokens.
@@ -74,12 +76,14 @@ struct FrameClock {
     timer: Option<Clock>,
     configured_fps: Option<u32>,
     live: Option<(Duration, u64)>,
+    mip_sample: Option<mip_limits::Sample>,
 }
 
 static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
     timer: None,
     configured_fps: None,
     live: None,
+    mip_sample: None,
 });
 static FRAME: AtomicU64 = AtomicU64::new(0);
 
@@ -196,11 +200,6 @@ pub(crate) extern "system" fn schedule(
     S_OK
 }
 
-/// The interval the title runs at, in microseconds (0 before it set one).
-pub(crate) fn interval_us() -> u64 {
-    clock().timer.as_ref().map_or(0, |c| c.interval.as_micros() as u64)
-}
-
 /// Frames begun so far (frame waits that ended).
 pub fn current() -> u64 {
     FRAME.load(Ordering::Relaxed)
@@ -297,7 +296,7 @@ pub(crate) extern "system" fn wait(
         larp_tracy::frame_mark_named!("title frame (origin event)");
         crate::host::tick();
         crate::cardmem::pressure_tick(frame);
-        crate::texjobs::frame();
+        mip_limits::frame();
         crate::stall::start();
         crate::reflex::submit_begin();
         if !token.is_null() {

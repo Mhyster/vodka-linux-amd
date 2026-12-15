@@ -193,7 +193,6 @@ pub fn run(
         };
         if mnk::enabled() {
             larp_game::prompts::use_bound_keys(mnk::bound_keys());
-            larp_game::prompts::use_printed_letters(mnk::printed_letters());
         }
         if let Some(b) = larp_game::identify(&hash) {
             match selected {
@@ -258,9 +257,6 @@ pub fn run(
         }
     }
     let _pad_release = PadReleaseGuard;
-    // Reserve a low-4GiB virtual address cushion before D3D12 device init so
-    // AMD/Wine mappings cannot crowd out the title's 32-bit descriptor heap.
-    larp_hle::modules::xmem::reserve_low4g_cushion();
     // Which processors title threads run on, before anything starts one.
     larp_hle::modules::placement::start();
     // The settings file before the hooks that read it.
@@ -320,9 +316,8 @@ pub fn run(
     crate::hooks::aim_vignette(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
     crate::weather::install(&hash, image.base());
+    crate::rain::install(&hash, image.base(), image.info().size_of_image as usize, crate::weather::installed());
     crate::copyback::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
-    crate::hooks::tex_jobs(&hash, image.base());
-    #[cfg(feature = "diagnostics")]
     crate::hooks::mip_counts(&hash, image.base());
     #[cfg(feature = "diagnostics")]
     crate::hooks::speech(&hash, image.base());

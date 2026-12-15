@@ -2,11 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-# shellcheck source=/dev/null
-source "$SCRIPT_DIR/common.sh"
-
-REPO_ROOT="$(vodka_repo_root)"
-TOOLCHAIN_DEFAULT="$(vodka_toolchain_channel "$REPO_ROOT")"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+TOOLCHAIN_DEFAULT="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/rust-toolchain.toml" 2>/dev/null | head -n 1)"
+TOOLCHAIN_DEFAULT="${TOOLCHAIN_DEFAULT:-stable}"
 
 PROFILE="release"
 FEATURES=()
@@ -45,7 +43,10 @@ for cmd in cargo-xwin clang-cl lld-link; do
   fi
 done
 
-DXC_BIN="$(vodka_find_dxc || true)"
+DXC_BIN="${DXC:-$(command -v dxc 2>/dev/null || true)}"
+if [[ -z "$DXC_BIN" ]]; then
+  DXC_BIN="$( (compgen -G "$HOME/.local/share/dxc*/bin/dxc" 2>/dev/null || true) | sort -Vr | head -n 1 )"
+fi
 if [[ -z "$DXC_BIN" ]]; then
   missing_tools+=(dxc)
 fi

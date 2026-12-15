@@ -51,15 +51,19 @@ cp "$ICON_FILE" "$STAGE_DIR/icon.png"
 [[ -f "$REPO_ROOT/LICENSE" ]] && cp "$REPO_ROOT/LICENSE" "$STAGE_DIR/"
 chmod 755 "$STAGE_DIR/vodka-launcher" "$STAGE_DIR/linux/"*.sh
 
-# Hard verification: never ship a tarball missing .views/.interface or leaking DLLs.
+# Hard verification: never ship a tarball missing .views/.interface/promoted sidecars or leaking DLLs.
 DXIL_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.dxil' | wc -l)"
 VIEWS_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.views' | wc -l)"
 IFACE_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.interface' | wc -l)"
+CBVS_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.cbvs' | wc -l)"
+SRVS_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.srvs' | wc -l)"
+TSRVS_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.tsrvs' | wc -l)"
+TUAVS_COUNT="$(find "$STAGE_DIR/shader-replace" -maxdepth 1 -name '*.tuavs' | wc -l)"
 FORBIDDEN="$(find "$STAGE_DIR" -type f \( -iname '*.dll' -o -iname '*.rpf' \) | wc -l)"
 
-if (( DXIL_COUNT < 90 || VIEWS_COUNT < 60 || IFACE_COUNT < 4 )); then
-  printf 'error: incomplete shader-replace bundle (dxil=%s, views=%s, interface=%s)\n' \
-    "$DXIL_COUNT" "$VIEWS_COUNT" "$IFACE_COUNT" >&2
+if (( DXIL_COUNT < 90 || VIEWS_COUNT < 60 || IFACE_COUNT < 4 || CBVS_COUNT < 4 || SRVS_COUNT < 4 || TSRVS_COUNT < 4 || TUAVS_COUNT < 4 )); then
+  printf 'error: incomplete shader-replace bundle (dxil=%s, views=%s, interface=%s, cbvs=%s, srvs=%s, tsrvs=%s, tuavs=%s)\n' \
+    "$DXIL_COUNT" "$VIEWS_COUNT" "$IFACE_COUNT" "$CBVS_COUNT" "$SRVS_COUNT" "$TSRVS_COUNT" "$TUAVS_COUNT" >&2
   exit 1
 fi
 if (( FORBIDDEN > 0 )); then
